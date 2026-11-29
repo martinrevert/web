@@ -1,13 +1,17 @@
-(function (w, d, s, l, i) {
+(function (w, d) {
   if (w.location && w.location.pathname && w.location.pathname.indexOf('/admin') === 0) {
     return;
   }
-  w[l] = w[l] || [];
-  w[l].push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-  var f = d.getElementsByTagName(s)[0];
-  var j = d.createElement(s);
-  var dl = l !== 'dataLayer' ? '&l=' + l : '';
-  j.async = true;
-  j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
-  f.parentNode.insertBefore(j, f);
-})(window, document, 'script', 'dataLayer', 'GTM-NR6BH3R');
+
+  // Google Analytics 4 (GA4) — G-908FHNE0CR
+  var gaId = 'G-908FHNE0CR';
+  w.dataLayer = w.dataLayer || [];
+  w.gtag = function () { w.dataLayer.push(arguments); };
+  w.gtag('js', new Date());
+  w.gtag('config', gaId);
+
+  var gaScript = d.createElement('script');
+  gaScript.async = true;
+  gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + gaId;
+  d.head.appendChild(gaScript);
+})(window, document);

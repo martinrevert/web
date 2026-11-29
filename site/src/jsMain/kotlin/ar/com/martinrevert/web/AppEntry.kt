@@ -50,11 +50,12 @@ fun AppEntry(content: @Composable () -> Unit) {
 private fun pushGtmPageView() {
     val path = runCatching { window.location.pathname + window.location.search }.getOrDefault("/")
     if (path.startsWith("/admin")) return
-    val dl = js("window.dataLayer = window.dataLayer || []")
-    val ev = js("{}")
-    ev.event = "virtual_page_view"
-    ev.page_path = path
-    ev.page_title = document.title
-    ev.page_lang = AppI18n.currentLang.code
-    dl.push(ev)
+    val gtagFn = js("window.gtag")
+    if (gtagFn != undefined) {
+        val params = js("{}")
+        params.page_path = path
+        params.page_title = document.title
+        params.page_lang = AppI18n.currentLang.code
+        gtagFn("event", "page_view", params)
+    }
 }
