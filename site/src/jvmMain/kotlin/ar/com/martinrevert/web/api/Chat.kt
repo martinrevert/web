@@ -29,6 +29,8 @@ private val httpClient: HttpClient = HttpClient.newBuilder()
     .connectTimeout(Duration.ofSeconds(10))
     .build()
 
+internal var chatWebhookUrlProvider: () -> String? = { System.getenv("N8N_CHAT_WEBHOOK_URL") }
+
 @Api
 suspend fun chat(ctx: ApiContext) {
     if (ctx.req.method != HttpMethod.POST) {
@@ -46,7 +48,7 @@ suspend fun chat(ctx: ApiContext) {
             return
         }
 
-        val webhookUrl = System.getenv("N8N_CHAT_WEBHOOK_URL")
+        val webhookUrl = chatWebhookUrlProvider()
             ?: run {
                 ctx.res.status = 503
                 ctx.res.body = bodyOf(
@@ -87,7 +89,7 @@ suspend fun chat(ctx: ApiContext) {
     }
 }
 
-private fun extractReply(body: String): String {
+internal fun extractReply(body: String): String {
     val trimmed = body.trim()
     if (trimmed.isEmpty()) return "No recibí respuesta de Robotito."
     return runCatching {

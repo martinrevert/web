@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kobweb.application)
     alias(libs.plugins.kotlinx.serialization)
+    jacoco
 }
 
 group = "ar.com.martinrevert.web"
@@ -101,6 +102,9 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.serialization.json)
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         jsMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.html.core)
@@ -111,6 +115,62 @@ kotlin {
             compileOnly(libs.kobweb.api) // Provided by Kobweb backend at runtime
             implementation("org.mariadb.jdbc:mariadb-java-client:3.5.3")
             implementation("com.zaxxer:HikariCP:6.2.1")
+        }
+        jvmTest.dependencies {
+            implementation(libs.kobweb.api)
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+            implementation("com.h2database:h2:2.3.232")
+        }
+    }
+}
+
+jacoco {
+    toolVersion = "0.8.14"
+}
+
+tasks.named<Test>("jvmTest") {
+    extensions.configure(org.gradle.testing.jacoco.plugins.JacocoTaskExtension::class.java) {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+val jvmCoverageClassDirs = fileTree(layout.buildDirectory.dir("classes/kotlin/jvm/main")) {
+    exclude(
+        "**/$\$serializer.class",
+        "**/*\$Companion.class",
+        "**/ApisFactoryImpl*.class"
+    )
+}
+
+tasks.register<JacocoReport>("jvmTestCoverageReport") {
+    dependsOn("jvmTest")
+    executionData.setFrom(layout.buildDirectory.file("jacoco/jvmTest.exec"))
+    sourceDirectories.setFrom(files("src/commonMain/kotlin", "src/jvmMain/kotlin"))
+    classDirectories.setFrom(jvmCoverageClassDirs)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.register<JacocoCoverageVerification>("jvmTestCoverageVerification") {
+    dependsOn("jvmTestCoverageReport")
+    executionData.setFrom(layout.buildDirectory.file("jacoco/jvmTest.exec"))
+    sourceDirectories.setFrom(files("src/commonMain/kotlin", "src/jvmMain/kotlin"))
+    classDirectories.setFrom(jvmCoverageClassDirs)
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.90".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.78".toBigDecimal()
+            }
         }
     }
 }

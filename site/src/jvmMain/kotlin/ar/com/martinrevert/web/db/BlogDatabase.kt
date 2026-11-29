@@ -11,18 +11,23 @@ import java.sql.DriverManager
 import java.sql.ResultSet
 import java.sql.Statement
 import java.text.Normalizer
+import javax.sql.DataSource
 import kotlin.math.max
 
 object BlogDatabase {
-    private val host = System.getenv("DB_HOST") ?: "mariadb"
-    private val port = System.getenv("DB_PORT") ?: "3306"
-    private val dbName = System.getenv("DB_NAME") ?: "martinrevert_web"
-    private val dbUser = System.getenv("DB_USER")
-        ?: error("DB_USER environment variable is required")
-    private val dbPassword = System.getenv("DB_PASSWORD")
-        ?: error("DB_PASSWORD environment variable is required")
+    private val host: String by lazy { System.getenv("DB_HOST") ?: "mariadb" }
+    private val port: String by lazy { System.getenv("DB_PORT") ?: "3306" }
+    private val dbName: String by lazy { System.getenv("DB_NAME") ?: "martinrevert_web" }
+    private val dbUser: String by lazy {
+        System.getenv("DB_USER") ?: error("DB_USER environment variable is required")
+    }
+    private val dbPassword: String by lazy {
+        System.getenv("DB_PASSWORD") ?: error("DB_PASSWORD environment variable is required")
+    }
 
-    private val dataSource: HikariDataSource by lazy {
+    internal var dataSourceOverride: DataSource? = null
+
+    private val defaultDataSource: HikariDataSource by lazy {
         Class.forName("org.mariadb.jdbc.Driver")
 
         val bootstrapUrl = "jdbc:mariadb://$host:$port/?useUnicode=true&characterEncoding=utf8mb4"
@@ -50,7 +55,12 @@ object BlogDatabase {
         }
     }
 
-    private fun initSchema(ds: HikariDataSource) {
+    private val dataSource: DataSource
+        get() = dataSourceOverride ?: defaultDataSource
+
+    internal fun initSchemaForTest(ds: DataSource) = initSchema(ds)
+
+    private fun initSchema(ds: DataSource) {
         ds.connection.use { conn ->
             conn.createStatement().use { st ->
                 st.executeUpdate(
@@ -322,7 +332,7 @@ object BlogDatabase {
         )
     }
 
-    private fun slugify(input: String): String {
+    internal fun slugify(input: String): String {
         val normalized = Normalizer.normalize(input.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
             .replace(Regex("[^a-z0-9\\s-]"), "")
@@ -331,7 +341,7 @@ object BlogDatabase {
         return normalized.ifBlank { "post-${System.currentTimeMillis()}" }.take(200)
     }
 
-    private fun estimateReadingMinutes(html: String): Int {
+    internal fun estimateReadingMinutes(html: String): Int {
         val plain = html.replace(Regex("<[^>]*>"), " ").trim()
         val words = if (plain.isBlank()) 0 else plain.split(Regex("\\s+")).size
         return max(1, (words + 199) / 200)

@@ -34,6 +34,8 @@ object PostTranslator {
         .connectTimeout(Duration.ofSeconds(10))
         .build()
 
+    internal var webhookUrlProvider: () -> String? = { System.getenv("N8N_TRANSLATE_WEBHOOK_URL") }
+
     fun normalizeLang(raw: String?): String {
         if (raw.isNullOrBlank()) return "en"
         val primary = raw.trim().lowercase().substringBefore("-").substringBefore("_")
@@ -41,7 +43,7 @@ object PostTranslator {
     }
 
     fun translate(req: BlogPostRequest): Map<String, PostTranslation> {
-        val webhookUrl = System.getenv("N8N_TRANSLATE_WEBHOOK_URL")
+        val webhookUrl = webhookUrlProvider()
             ?: return emptyMap()
 
         val payload = TranslatePayload(

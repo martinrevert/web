@@ -58,6 +58,19 @@ jobs:
           unzip -q /tmp/kobweb.zip -d /tmp/kobweb
           echo "/tmp/kobweb/kobweb-${KOBWEB_VERSION}/bin" >> "$GITHUB_PATH"
 
+      - name: Run unit tests & JaCoCo coverage gate (JVM + JS)
+        run: |
+          chmod +x gradlew
+          ./gradlew :site:jvmTest :site:jvmTestCoverageReport :site:jvmTestCoverageVerification :site:jsTest --no-daemon
+
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: site/build/reports/jacoco/jvmTestCoverageReport/
+          retention-days: 14
+
       - name: Export Kobweb full-stack site
         working-directory: site
         run: |
