@@ -3,8 +3,8 @@ package ar.com.martinrevert.web.pages
 import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
 import ar.com.martinrevert.web.components.PageLayout
-import ar.com.martinrevert.web.i18n.LocalAppLang
-import ar.com.martinrevert.web.i18n.LocalAppStrings
+import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.LocalAppLangState
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
 import com.varabyte.kobweb.core.Page
@@ -19,7 +19,8 @@ import org.jetbrains.compose.web.dom.*
 @Page
 @Composable
 fun AdminPage() {
-    val s = LocalAppStrings.current
+    val currentLang = LocalAppLangState.current.value
+    val s = AppI18n.stringsFor(currentLang)
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<BlogPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -87,7 +88,6 @@ fun AdminPage() {
         reloadPosts()
     }
 
-    val currentLang = LocalAppLang.current
     LaunchedEffect(currentLang) {
         document.title = s.adminPageTitle
     }

@@ -5,8 +5,8 @@ import ar.com.martinrevert.web.api.BlogClient
 import ar.com.martinrevert.web.components.PageLayout
 import ar.com.martinrevert.web.components.RobotitoChatBox
 import ar.com.martinrevert.web.data.CvData
-import ar.com.martinrevert.web.i18n.LocalAppLang
-import ar.com.martinrevert.web.i18n.LocalAppStrings
+import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.LocalAppLangState
 import ar.com.martinrevert.web.model.BlogPost
 import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
@@ -16,8 +16,8 @@ import org.jetbrains.compose.web.dom.*
 @Page
 @Composable
 fun HomePage() {
-    val s = LocalAppStrings.current
-    val lang = LocalAppLang.current
+    val lang = LocalAppLangState.current.value
+    val s = AppI18n.stringsFor(lang)
     var recentPosts by remember { mutableStateOf<List<BlogPost>>(emptyList()) }
     var postsLoading by remember { mutableStateOf(true) }
 

@@ -45,24 +45,18 @@ fun detectDeviceLang(): Lang {
     return Lang.EN
 }
 
-val LocalAppLang = compositionLocalOf { Lang.EN }
-val LocalAppStrings = compositionLocalOf { StringsEn }
+val LocalAppLangState = compositionLocalOf<MutableState<Lang>> {
+    mutableStateOf(Lang.EN)
+}
 
 object AppI18n {
-    var currentLang by mutableStateOf(detectDeviceLang())
+    var currentLang: Lang = detectDeviceLang()
         private set
-
-    private var listener: ((Lang) -> Unit)? = null
-
-    fun setListener(cb: ((Lang) -> Unit)?) {
-        listener = cb
-    }
 
     fun selectLang(lang: Lang) {
         currentLang = lang
         document.documentElement?.setAttribute("lang", lang.code)
         runCatching { window.localStorage.setItem(LANG_STORAGE_KEY, lang.code) }
-        listener?.invoke(lang)
     }
 
     fun syncHtmlLang() {

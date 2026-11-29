@@ -3,8 +3,8 @@ package ar.com.martinrevert.web.pages.blog
 import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
 import ar.com.martinrevert.web.components.PageLayout
-import ar.com.martinrevert.web.i18n.LocalAppLang
-import ar.com.martinrevert.web.i18n.LocalAppStrings
+import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.LocalAppLangState
 import ar.com.martinrevert.web.model.BlogPost
 import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
@@ -16,8 +16,8 @@ import org.w3c.dom.url.URLSearchParams
 @Page
 @Composable
 fun BlogPostPage() {
-    val s = LocalAppStrings.current
-    val lang = LocalAppLang.current
+    val lang = LocalAppLangState.current.value
+    val s = AppI18n.stringsFor(lang)
     var post by remember { mutableStateOf<BlogPost?>(null) }
     var loading by remember { mutableStateOf(true) }
     var notFound by remember { mutableStateOf(false) }

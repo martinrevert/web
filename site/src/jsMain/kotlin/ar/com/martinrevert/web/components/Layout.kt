@@ -4,8 +4,7 @@ import androidx.compose.runtime.*
 import ar.com.martinrevert.web.applyHtmlTheme
 import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.Lang
-import ar.com.martinrevert.web.i18n.LocalAppLang
-import ar.com.martinrevert.web.i18n.LocalAppStrings
+import ar.com.martinrevert.web.i18n.LocalAppLangState
 import com.varabyte.kobweb.silk.theme.colors.ColorMode
 import org.jetbrains.compose.web.attributes.selected
 import org.jetbrains.compose.web.css.*
@@ -36,8 +35,8 @@ fun PageLayout(content: @Composable () -> Unit) {
 fun SiteHeader() {
     var colorMode by ColorMode.currentState
     val isDark = colorMode == ColorMode.DARK
-    val s = LocalAppStrings.current
-    val currentLang = LocalAppLang.current
+    var currentLang by LocalAppLangState.current
+    val s = AppI18n.stringsFor(currentLang)
 
     Header(attrs = {
         style {
@@ -92,7 +91,10 @@ fun SiteHeader() {
                     }
                     onChange { ev ->
                         val picked = Lang.fromCode(ev.target.value)
-                        if (picked != null) AppI18n.selectLang(picked)
+                        if (picked != null) {
+                            currentLang = picked
+                            AppI18n.selectLang(picked)
+                        }
                     }
                 }) {
                     Lang.entries.forEach { lang ->
@@ -143,7 +145,7 @@ fun SiteHeader() {
 
 @Composable
 fun SiteFooter() {
-    val s = LocalAppStrings.current
+    val s = AppI18n.stringsFor(LocalAppLangState.current.value)
     Footer(attrs = {
         style {
             padding(48.px, 24.px, 40.px, 24.px)
