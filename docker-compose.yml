@@ -1,6 +1,6 @@
 services:
   martinrevert-web:
-    image: ghcr.io/martinrevert/web:8569711
+    image: ghcr.io/martinrevert/web:b96b0dd
     container_name: martinrevert-web
     restart: unless-stopped
     ports:
