@@ -1,7 +1,9 @@
 (function (w, d) {
-  // Load Google Fonts non-blocking after initial paint (eliminates render-blocking stylesheet)
+  // Load Google Fonts asynchronously without blocking first paint
   var fontLink = d.createElement('link');
   fontLink.rel = 'stylesheet';
+  fontLink.media = 'print';
+  fontLink.onload = function () { this.media = 'all'; };
   fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap';
   d.head.appendChild(fontLink);
 

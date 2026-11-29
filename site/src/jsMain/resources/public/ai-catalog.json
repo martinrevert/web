@@ -20,7 +20,7 @@
       "identifier": "urn:air:martinrevert.com.ar:doc:llms",
       "displayName": "Martin Revert LLM Site Summary",
       "description": "Structured overview of Martin Revert's personal website, technical profile, public links, and feeds for AI agents.",
-      "type": "text/markdown",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
       "url": "https://martinrevert.com.ar/llms.txt",
       "representativeQueries": [
         "Who is Martin Revert and what technologies does he work with?",

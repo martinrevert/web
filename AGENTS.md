@@ -27,7 +27,7 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
   * Cloudflare Tunnel hacia el contenedor en puerto 80 (sin exponer puertos en el router).
   * SSL/TLS `Full (Strict)`, TLS mínimo `1.2`, Always Use HTTPS, HSTS (`nosniff: true`).
   * **Cloudflare Access** protegiendo `/admin`.
-  * **Cache Rules:** bypass en `/api/*` y `/admin*`; TTL de 5 minutos (`300s`) en `/web.js` y `/styles.css`.
+  * **Cache Rules:** bypass en `/api/*` y `/admin*`; TTL de 30 días (`2592000s`) en `/web.js`, `/styles.css`, `/gtm.js` y `/favicon.ico` (purgar caché en Cloudflare al desplegar cambios en assets).
   * **SEO & AI Crawlers:** `ai_bots_protection: disabled` para permitir indexación junto con `/robots.txt`, `/llms.txt`, `/.well-known/ard.json` + `/.well-known/ai-catalog.json` (Agentic Resource Discovery), `/api/sitemap` y JSON-LD (`Person`, `WebSite`, `BlogPosting`).
 
 ---
@@ -48,7 +48,7 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
 2. **Forzar `HTTP/1.1` en clientes Java `HttpClient` (`Chat.kt`, `PostTranslator.kt`):** usar `.version(HttpClient.Version.HTTP_1_1)` al hablar con n8n (Node.js/Express se cuelga en `POST` si recibe `Upgrade: h2c`).
 3. **Mantener `server.cors.hosts` en `site/.kobweb/conf.yaml`:** incluir `martinrevert.com.ar` y `www.martinrevert.com.ar` con `https` y `http` para evitar `403 Forbidden` en `POST`/`PUT`/`DELETE` detrás de Cloudflare Tunnel.
 4. **Compartir la red Docker externa `n8n_n8n_network`:** permite que `martinrevert-web` resuelva `mariadb` y `n8n` por DNS interno sin hairpin NAT ni IPs fijas.
-5. **Purgar la caché de Cloudflare** tras deploys con cambios en `/web.js` o `/styles.css` si necesitás ver el cambio antes del TTL de 5 minutos.
+5. **Purgar la caché de Cloudflare** tras deploys con cambios en `/web.js`, `/styles.css`, `/gtm.js` o `/favicon.ico` (tienen TTL de 30 días en Edge y Browser).
 6. **Respetar diseño y UX:** modo noche por defecto, glassmorphism CSS nativo (`backdrop-filter`, no Haze 2.1 que es Canvas/Skia), chat de Robotito embebido en `#contacto` (no botón flotante).
 
 ### ❌ QUÉ NO HACER
