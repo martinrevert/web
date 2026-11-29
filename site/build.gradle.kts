@@ -37,17 +37,13 @@ kobweb {
                 meta(name = "twitter:title", content = "Martin Revert — Software Engineer & Product Builder")
                 meta(name = "twitter:description", content = "Portfolio, CV interactivo y Blog técnico sobre Kotlin, Android, Java 25, arquitectura y producto.")
 
-                // Typography (Space Grotesk + Inter — trimmed weights with display=swap for fast FCP)
+                // Preconnect for Google Fonts (loaded non-blocking in /gtm.js to eliminate 327ms render block)
                 link(rel = "preconnect", href = "https://fonts.googleapis.com")
                 link(rel = "preconnect", href = "https://fonts.gstatic.com") {
                     attributes["crossorigin"] = ""
                 }
-                link(
-                    rel = "stylesheet",
-                    href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap"
-                )
 
-                // Google Analytics 4 (deferred external script — zero render blocking, skips /admin)
+                // Deferred loader: non-blocking Google Fonts + Google Analytics 4 (skips GA4 on /admin)
                 script(src = "/gtm.js") {
                     defer = true
                 }
