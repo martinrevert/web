@@ -8,6 +8,13 @@ on:
       - "docker-compose.yml"
       - "AGENTS.md"
       - "README.md"
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - "docker-compose.yml"
+      - "AGENTS.md"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +24,20 @@ permissions:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:latest
+        env:
+          MARIADB_ROOT_PASSWORD: ci_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,15 +64,81 @@ jobs:
           chmod +x ../gradlew
           kobweb export --layout fullstack --notty
 
+      - name: Set up Node.js for Lighthouse
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Lighthouse CLI
+        run: npm install -g lighthouse
+
+      - name: Run blocking Lighthouse Quality Gate (Desktop & Mobile)
+        env:
+          DB_HOST: "127.0.0.1"
+          DB_PORT: "3306"
+          DB_NAME: "martinrevert_ci"
+          DB_USER: "root"
+          DB_PASSWORD: "ci_test_password"
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/lh-site
+          mkdir -p /tmp/lh-site
+          cp -R site/.kobweb /tmp/lh-site/.kobweb
+          sed -i 's/port: 80/port: 8080/' /tmp/lh-site/.kobweb/conf.yaml
+
+          (
+            cd /tmp/lh-site
+            java -Dkobweb.server.environment=PROD \
+                 -Dkobweb.site.layout=FULLSTACK \
+                 -Dio.ktor.development=false \
+                 -jar .kobweb/server/server.jar \
+                 > /tmp/kobweb-ci.log 2>&1
+          ) &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          echo "Waiting for Kobweb production server on http://127.0.0.1:8080 ..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/ >/dev/null && curl -fsS http://127.0.0.1:8080/api/posts >/dev/null; then
+              echo "Server is ready (HTTP 200 on / and /api/posts)."
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Kobweb server exited prematurely:"
+              cat /tmp/kobweb-ci.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if ! curl -fsS http://127.0.0.1:8080/ >/dev/null; then
+            echo "Kobweb server failed to start in time:"
+            cat /tmp/kobweb-ci.log
+            exit 1
+          fi
+
+          node scripts/lighthouse-gate.mjs http://127.0.0.1:8080/ lighthouse-reports
+
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: lighthouse-reports/
+          retention-days: 14
+
       - name: Set up QEMU (ARM64)
+        if: github.event_name != 'pull_request'
         uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
 
       - name: Set up Docker Buildx
+        if: github.event_name != 'pull_request'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry (GHCR)
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -59,10 +146,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compute short SHA
+        if: github.event_name != 'pull_request'
         id: meta
         run: echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push ARM64 image to GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -74,6 +163,7 @@ jobs:
             ghcr.io/martinrevert/web:${{ steps.meta.outputs.sha }}
 
       - name: Update docker-compose.yml tag for Portainer GitOps
+        if: github.event_name != 'pull_request'
         run: |
           SHORT_SHA="${{ steps.meta.outputs.sha }}"
           sed -i "s|image: ghcr.io/martinrevert/web:.*|image: ghcr.io/martinrevert/web:${SHORT_SHA}|g" docker-compose.yml
