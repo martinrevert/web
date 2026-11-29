@@ -1,0 +1,42 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Martin Revert",
+    "identifier": "martinrevert.com.ar"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:martinrevert.com.ar:api:blog-posts",
+      "displayName": "Martin Revert Multilingual Tech Blog API",
+      "description": "Public JSON API returning Martin Revert's technical blog posts in 8 languages (es, en, de, fr, pt, it, zh, ja) via ?lang= query parameter.",
+      "type": "application/json",
+      "url": "https://martinrevert.com.ar/api/posts",
+      "representativeQueries": [
+        "Read Martin Revert technical blog posts about Kotlin, Android, Java 25, and architecture",
+        "List published articles on martinrevert.com.ar in English or Spanish"
+      ]
+    },
+    {
+      "identifier": "urn:air:martinrevert.com.ar:doc:llms",
+      "displayName": "Martin Revert LLM Site Summary",
+      "description": "Structured overview of Martin Revert's personal website, technical profile, public links, and feeds for AI agents.",
+      "type": "text/markdown",
+      "url": "https://martinrevert.com.ar/llms.txt",
+      "representativeQueries": [
+        "Who is Martin Revert and what technologies does he work with?",
+        "Find Martin Revert official LinkedIn, GitHub, and blog links"
+      ]
+    },
+    {
+      "identifier": "urn:air:martinrevert.com.ar:agent:robotito",
+      "displayName": "Robotito — Martin Revert AI Assistant",
+      "description": "Conversational AI assistant answering questions about Martin Revert's background, stack, projects, and contact information.",
+      "type": "application/json",
+      "url": "https://martinrevert.com.ar/api/chat",
+      "representativeQueries": [
+        "Ask Robotito about Martin Revert's software engineering experience and stack",
+        "Chat with Martin Revert's website AI assistant"
+      ]
+    }
+  ]
+}

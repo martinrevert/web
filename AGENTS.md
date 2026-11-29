@@ -28,7 +28,7 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
   * SSL/TLS `Full (Strict)`, TLS mínimo `1.2`, Always Use HTTPS, HSTS (`nosniff: true`).
   * **Cloudflare Access** protegiendo `/admin`.
   * **Cache Rules:** bypass en `/api/*` y `/admin*`; TTL de 5 minutos (`300s`) en `/web.js` y `/styles.css`.
-  * **SEO & AI Crawlers:** `ai_bots_protection: disabled` para permitir indexación junto con `/robots.txt`, `/llms.txt`, `/api/sitemap` y JSON-LD (`Person`, `WebSite`, `BlogPosting`).
+  * **SEO & AI Crawlers:** `ai_bots_protection: disabled` para permitir indexación junto con `/robots.txt`, `/llms.txt`, `/.well-known/ai-catalog.json` (Agentic Resource Discovery), `/api/sitemap` y JSON-LD (`Person`, `WebSite`, `BlogPosting`).
 
 ---
 
