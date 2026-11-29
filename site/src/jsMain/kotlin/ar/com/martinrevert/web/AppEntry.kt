@@ -39,7 +39,22 @@ fun AppEntry(content: @Composable () -> Unit) {
         LaunchedEffect(AppI18n.currentLang) {
             AppI18n.syncHtmlLang()
         }
+        LaunchedEffect(Unit) {
+            pushGtmPageView()
+        }
         Div(attrs = { classes("ambient-bg") })
         content()
     }
+}
+
+private fun pushGtmPageView() {
+    val path = runCatching { window.location.pathname + window.location.search }.getOrDefault("/")
+    if (path.startsWith("/admin")) return
+    val dl = js("window.dataLayer = window.dataLayer || []")
+    val ev = js("{}")
+    ev.event = "virtual_page_view"
+    ev.page_path = path
+    ev.page_title = document.title
+    ev.page_lang = AppI18n.currentLang.code
+    dl.push(ev)
 }

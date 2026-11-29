@@ -47,6 +47,9 @@ kobweb {
                     href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
                 )
 
+                // Google Tag Manager (external script to avoid XML SAX '&' issues in index generation)
+                script(src = "/gtm.js") {}
+
                 // Quill 2 Open-Source WYSIWYG Editor (MIT)
                 link(rel = "stylesheet", href = "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css")
                 script(src = "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js") {}
