@@ -37,22 +37,20 @@ kobweb {
                 meta(name = "twitter:title", content = "Martin Revert — Software Engineer & Product Builder")
                 meta(name = "twitter:description", content = "Portfolio, CV interactivo y Blog técnico sobre Kotlin, Android, Java 25, arquitectura y producto.")
 
-                // Typography (Space Grotesk + Inter + JetBrains Mono)
+                // Typography (Space Grotesk + Inter — trimmed weights with display=swap for fast FCP)
                 link(rel = "preconnect", href = "https://fonts.googleapis.com")
                 link(rel = "preconnect", href = "https://fonts.gstatic.com") {
                     attributes["crossorigin"] = ""
                 }
                 link(
                     rel = "stylesheet",
-                    href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+                    href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap"
                 )
 
-                // Google Tag Manager (external script to avoid XML SAX '&' issues in index generation)
-                script(src = "/gtm.js") {}
-
-                // Quill 2 Open-Source WYSIWYG Editor (MIT)
-                link(rel = "stylesheet", href = "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css")
-                script(src = "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js") {}
+                // Google Analytics 4 (deferred external script — zero render blocking, skips /admin)
+                script(src = "/gtm.js") {
+                    defer = true
+                }
 
                 // Custom Glassmorphism, Theme Variables & Micro-interactions
                 link(rel = "stylesheet", href = "/styles.css")
@@ -112,7 +110,6 @@ kotlin {
             implementation(libs.compose.html.core)
             implementation(libs.kobweb.core)
             implementation(libs.kobweb.silk)
-            implementation(libs.silk.icons.fa)
         }
         jvmMain.dependencies {
             compileOnly(libs.kobweb.api) // Provided by Kobweb backend at runtime

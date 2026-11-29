@@ -21,7 +21,7 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
 * **Base de Datos:** **MariaDB** (`mariadb:latest`), pool **HikariCP** + driver `org.mariadb.jdbc:mariadb-java-client`. Tablas: `blog_posts` y `blog_post_translations`.
 * **Asistente IA (`Robotito`):** Workflow de **n8n** con `AI Agent` + OpenRouter + memoria de sesión, consumido internamente vía proxy `/api/chat` (`N8N_CHAT_WEBHOOK_URL`).
 * **Traductor IA del Blog:** Workflow de **n8n** con `openrouter/free`, consumido internamente vía `N8N_TRANSLATE_WEBHOOK_URL` al guardar o editar artículos.
-* **Editor WYSIWYG (`/admin`):** **Quill 2** (`quill@2.0.3`, licencia MIT) con tema adaptado a modo noche/día.
+* **Editor WYSIWYG (`/admin`):** **Quill 2** (`quill@2.0.3`, licencia MIT) cargado de forma **lazy solo dentro de `/admin`** (`loadQuillAndInit` en `Admin.kt`) para no penalizar el rendimiento/PageSpeed de la landing y el blog. No agregar Font Awesome ni librerías CSS globales innecesarias en `<head>`.
 * **Analytics:** **Google Analytics 4 (`G-908FHNE0CR`)** cargado directamente vía `site/src/jsMain/resources/public/gtm.js` (script externo para evitar problemas SAX XML con `&` en `build.gradle.kts`), excluyendo automáticamente `/admin` y enviando `page_view` en navegación SPA.
 * **Edge y Seguridad (Cloudflare):**
   * Cloudflare Tunnel hacia el contenedor en puerto 80 (sin exponer puertos en el router).

@@ -7,9 +7,9 @@
 html[data-theme="dark"] {
   --bg-base: #07090f;
   --bg-elevated: #0d1220;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
 
   /* Glassmorphism (Haze-inspired hardware-accelerated blur) */
   --glass-bg: rgba(15, 23, 42, 0.56);
@@ -43,8 +43,8 @@ html[data-theme="light"] {
   --bg-base: #f8fafc;
   --bg-elevated: #ffffff;
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-secondary: #334155;
+  --text-muted: #475569;
 
   --glass-bg: rgba(255, 255, 255, 0.68);
   --glass-bg-strong: rgba(255, 255, 255, 0.86);

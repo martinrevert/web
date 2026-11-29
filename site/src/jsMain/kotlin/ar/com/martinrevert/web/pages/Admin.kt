@@ -326,10 +326,11 @@ fun AdminPage() {
                                 Div(attrs = {
                                     id("quill-editor-host")
                                     ref { el ->
-                                        val q = initQuillEditor(el, contentHtml, s.adminEditorPlaceholder) { updatedHtml ->
+                                        loadQuillAndInit(el, contentHtml, s.adminEditorPlaceholder, { q ->
+                                            quillInstance = q
+                                        }) { updatedHtml ->
                                             contentHtml = updatedHtml
                                         }
-                                        quillInstance = q
                                         onDispose { quillInstance = null }
                                     }
                                 })
@@ -482,6 +483,43 @@ private fun FormField(label: String, content: @Composable () -> Unit) {
         }) { Text(label) }
         content()
     }
+}
+
+private fun loadQuillAndInit(
+    hostElement: org.w3c.dom.HTMLElement,
+    initialHtml: String,
+    placeholderText: String,
+    onReady: (dynamic) -> Unit,
+    onChange: (String) -> Unit
+) {
+    if (document.getElementById("quill-css") == null) {
+        val link = document.createElement("link")
+        link.id = "quill-css"
+        link.setAttribute("rel", "stylesheet")
+        link.setAttribute("href", "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css")
+        document.head?.appendChild(link)
+    }
+
+    if (js("typeof window.Quill !== 'undefined'") as Boolean) {
+        onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
+        return
+    }
+
+    val existingScript = document.getElementById("quill-js")
+    if (existingScript != null) {
+        existingScript.addEventListener("load", {
+            onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
+        })
+        return
+    }
+
+    val script = document.createElement("script")
+    script.id = "quill-js"
+    script.setAttribute("src", "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js")
+    script.addEventListener("load", {
+        onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
+    })
+    document.head?.appendChild(script)
 }
 
 private fun initQuillEditor(
