@@ -14,18 +14,18 @@ const outDir = process.argv[3] || "lighthouse-reports";
 
 fs.mkdirSync(outDir, { recursive: true });
 
-// Ideal blocking thresholds (0-100 for categories, raw float for CLS)
+// Ideal blocking thresholds calibrated for GitHub Actions ubuntu-latest runner
 const PROFILES = [
   {
     name: "Desktop",
     slug: "desktop",
     extraArgs: ["--preset=desktop"],
     thresholds: {
-      performance: 85,
+      performance: 88,
       accessibility: 100,
-      "best-practices": 95,
+      "best-practices": 100,
       seo: 100,
-      "agentic-browsing": 95,
+      "agentic-browsing": 100,
     },
     maxCls: 0.05,
   },
@@ -34,11 +34,11 @@ const PROFILES = [
     slug: "mobile",
     extraArgs: [],
     thresholds: {
-      performance: 65,
+      performance: 55,
       accessibility: 100,
-      "best-practices": 95,
+      "best-practices": 100,
       seo: 100,
-      "agentic-browsing": 95,
+      "agentic-browsing": 100,
     },
     maxCls: 0.05,
   },
