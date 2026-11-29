@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import ar.com.martinrevert.web.applyHtmlTheme
 import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.Lang
+import ar.com.martinrevert.web.i18n.LocalAppLang
+import ar.com.martinrevert.web.i18n.LocalAppStrings
 import com.varabyte.kobweb.silk.theme.colors.ColorMode
 import org.jetbrains.compose.web.attributes.selected
 import org.jetbrains.compose.web.css.*
@@ -34,8 +36,8 @@ fun PageLayout(content: @Composable () -> Unit) {
 fun SiteHeader() {
     var colorMode by ColorMode.currentState
     val isDark = colorMode == ColorMode.DARK
-    val s = AppI18n.strings
-    val currentLang = AppI18n.currentLang
+    val s = LocalAppStrings.current
+    val currentLang = LocalAppLang.current
 
     Header(attrs = {
         style {
@@ -89,7 +91,7 @@ fun SiteHeader() {
                         outline("none")
                     }
                     onChange { ev ->
-                        val picked = Lang.fromCode(ev.value)
+                        val picked = Lang.fromCode(ev.target.value)
                         if (picked != null) AppI18n.selectLang(picked)
                     }
                 }) {
@@ -113,6 +115,9 @@ fun SiteHeader() {
                         padding(8.px, 14.px)
                         borderRadius(999.px)
                         fontSize(0.84.cssRem)
+                        property("display", "inline-flex")
+                        alignItems(AlignItems.Center)
+                        gap(6.px)
                     }
                     onClick {
                         val next = if (isDark) ColorMode.LIGHT else ColorMode.DARK
@@ -120,6 +125,15 @@ fun SiteHeader() {
                         applyHtmlTheme(next == ColorMode.DARK)
                     }
                 }) {
+                    Span(attrs = {
+                        attr("aria-hidden", "true")
+                        style {
+                            fontSize(1.0.cssRem)
+                            property("line-height", "1")
+                        }
+                    }) {
+                        Text(if (isDark) "\u2600\uFE0F" else "\uD83C\uDF19")
+                    }
                     Text(if (isDark) s.themeDay else s.themeNight)
                 }
             }
@@ -129,7 +143,7 @@ fun SiteHeader() {
 
 @Composable
 fun SiteFooter() {
-    val s = AppI18n.strings
+    val s = LocalAppStrings.current
     Footer(attrs = {
         style {
             padding(48.px, 24.px, 40.px, 24.px)

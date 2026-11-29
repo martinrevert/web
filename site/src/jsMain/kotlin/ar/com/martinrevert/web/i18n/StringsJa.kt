@@ -10,8 +10,8 @@ val StringsJa = AppStrings(
     navBlog = "ブログ",
     navContact = "お問い合わせ",
     navAdmin = "管理",
-    themeDay = "☀ ライト",
-    themeNight = "☾ ダーク",
+    themeDay = "ライト",
+    themeNight = "ダーク",
     footerTagline = "Kotlin Multiplatform、Kobweb、Java 25 LTS で構築されています。",
 
     heroBadge = "アルゼンチン · ソフトウェア開発 & プロダクトビジョン",

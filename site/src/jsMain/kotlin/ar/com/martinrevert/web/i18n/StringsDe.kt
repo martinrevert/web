@@ -10,8 +10,8 @@ val StringsDe = AppStrings(
     navBlog = "Blog",
     navContact = "Kontakt",
     navAdmin = "Admin",
-    themeDay = "☀ Tag",
-    themeNight = "☾ Nacht",
+    themeDay = "Tag",
+    themeNight = "Nacht",
     footerTagline = "Entwickelt mit Kotlin Multiplatform, Kobweb und Java 25 LTS.",
 
     heroBadge = "Argentinien · Software Engineering & Produktvision",

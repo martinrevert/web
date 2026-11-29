@@ -10,8 +10,8 @@ val StringsZh = AppStrings(
     navBlog = "博客",
     navContact = "联系",
     navAdmin = "管理",
-    themeDay = "☀ 日间",
-    themeNight = "☾ 夜间",
+    themeDay = "日间",
+    themeNight = "夜间",
     footerTagline = "基于 Kotlin Multiplatform、Kobweb 与 Java 25 LTS 构建。",
 
     heroBadge = "阿根廷 · 软件工程与产品视野",

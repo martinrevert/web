@@ -76,6 +76,22 @@ class I18nAndCvTest {
     }
 
     @Test
+    fun selectLangNotifiesListenerAndUpdatesStrings() {
+        var notified: Lang? = null
+        AppI18n.setListener { notified = it }
+        try {
+            AppI18n.selectLang(Lang.JA)
+            assertEquals(Lang.JA, notified)
+            assertEquals(Lang.JA, AppI18n.currentLang)
+            assertEquals(StringsJa, AppI18n.strings)
+            assertEquals(StringsEs, AppI18n.stringsFor(Lang.ES))
+        } finally {
+            AppI18n.setListener(null)
+            AppI18n.selectLang(Lang.EN)
+        }
+    }
+
+    @Test
     fun cvDataHasThreeNonEmptySkillCategories() {
         assertEquals(3, CvData.skillCategories.size)
         assertTrue(CvData.skillCategories.all { it.title.isNotBlank() && it.skills.isNotEmpty() })

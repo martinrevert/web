@@ -1,7 +1,7 @@
 package ar.com.martinrevert.web.components
 
 import androidx.compose.runtime.*
-import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.LocalAppStrings
 import ar.com.martinrevert.web.model.ChatRequest
 import ar.com.martinrevert.web.model.ChatResponse
 import kotlinx.browser.window
@@ -32,7 +32,7 @@ private fun getOrCreateSessionId(): String {
 
 @Composable
 fun RobotitoChatBox() {
-    val s = AppI18n.strings
+    val s = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }

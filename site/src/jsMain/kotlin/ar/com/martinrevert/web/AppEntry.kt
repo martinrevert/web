@@ -2,6 +2,8 @@ package ar.com.martinrevert.web
 
 import androidx.compose.runtime.*
 import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.LocalAppLang
+import ar.com.martinrevert.web.i18n.LocalAppStrings
 import com.varabyte.kobweb.core.App
 import com.varabyte.kobweb.silk.SilkApp
 import com.varabyte.kobweb.silk.init.InitSilk
@@ -33,17 +35,31 @@ fun applyHtmlTheme(isDark: Boolean) {
 fun AppEntry(content: @Composable () -> Unit) {
     SilkApp {
         var colorMode by ColorMode.currentState
+        var activeLang by remember { mutableStateOf(AppI18n.currentLang) }
+
+        DisposableEffect(Unit) {
+            AppI18n.setListener { activeLang = it }
+            onDispose { AppI18n.setListener(null) }
+        }
+
         LaunchedEffect(colorMode) {
             applyHtmlTheme(colorMode == ColorMode.DARK)
         }
-        LaunchedEffect(AppI18n.currentLang) {
+        LaunchedEffect(activeLang) {
             AppI18n.syncHtmlLang()
         }
         LaunchedEffect(Unit) {
             pushGtmPageView()
         }
         Div(attrs = { classes("ambient-bg") })
-        content()
+        CompositionLocalProvider(
+            LocalAppLang provides activeLang,
+            LocalAppStrings provides AppI18n.stringsFor(activeLang)
+        ) {
+            key(activeLang) {
+                content()
+            }
+        }
     }
 }
 
