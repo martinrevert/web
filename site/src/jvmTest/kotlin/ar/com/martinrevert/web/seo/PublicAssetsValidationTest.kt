@@ -51,8 +51,9 @@ class PublicAssetsValidationTest {
     @Test
     fun llmsTxtContainsOfficialProfileLinks() {
         val llms = File(publicDir, "llms.txt").readText()
-        assertTrue(llms.contains("https://stackoverflow.com/users/4030615/martin-revert"))
+        assertTrue(llms.contains("https://stackoverflow.com/users/876001/martin-revert"))
         assertFalse(llms.contains("1392683"))
+        assertFalse(llms.contains("4030615"))
     }
 
     @Test
