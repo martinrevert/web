@@ -1,0 +1,24 @@
+site:
+  title: "Martin Revert"
+
+server:
+  files:
+    dev:
+      contentRoot: "build/processedResources/js/main/public"
+      script: "build/kotlin-webpack/js/developmentExecutable/web.js"
+      api: "build/libs/web.jar"
+    prod:
+      script: "build/kotlin-webpack/js/productionExecutable/web.js"
+      siteRoot: ".kobweb/site"
+
+  port: 80
+  cors:
+    hosts:
+      - name: "martinrevert.com.ar"
+        schemes:
+          - "https"
+          - "http"
+      - name: "www.martinrevert.com.ar"
+        schemes:
+          - "https"
+          - "http"

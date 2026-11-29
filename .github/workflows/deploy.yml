@@ -1,0 +1,86 @@
+name: Build & Deploy via Portainer GitOps
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "docker-compose.yml"
+      - "AGENTS.md"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Kobweb CLI
+        run: |
+          KOBWEB_VERSION="0.9.23"
+          curl -sSL "https://github.com/varabyte/kobweb-cli/releases/download/v${KOBWEB_VERSION}/kobweb-${KOBWEB_VERSION}.zip" -o /tmp/kobweb.zip
+          unzip -q /tmp/kobweb.zip -d /tmp/kobweb
+          echo "/tmp/kobweb/kobweb-${KOBWEB_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Export Kobweb full-stack site
+        working-directory: site
+        run: |
+          chmod +x ../gradlew
+          kobweb export --layout fullstack --notty
+
+      - name: Set up QEMU (ARM64)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute short SHA
+        id: meta
+        run: echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push ARM64 image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/martinrevert/web:latest
+            ghcr.io/martinrevert/web:${{ steps.meta.outputs.sha }}
+
+      - name: Update docker-compose.yml tag for Portainer GitOps
+        run: |
+          SHORT_SHA="${{ steps.meta.outputs.sha }}"
+          sed -i "s|image: ghcr.io/martinrevert/web:.*|image: ghcr.io/martinrevert/web:${SHORT_SHA}|g" docker-compose.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet docker-compose.yml; then
+            git add docker-compose.yml
+            git commit -m "chore(deploy): update image tag to ${SHORT_SHA} [skip ci]"
+            git push origin HEAD:master
+          fi

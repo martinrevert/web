@@ -1,0 +1,72 @@
+# AGENTS.md — Guía para Agentes IA (`martinrevert.com.ar`)
+
+> **REGLA MANDATORIA DE MANTENIMIENTO:**
+> Todo agente IA que realice cambios relevantes en este proyecto (arquitectura, dependencias, endpoints, base de datos, Docker, Cloudflare, n8n, SEO, diseño o flujos de deploy) **DEBE actualizar este archivo `AGENTS.md` antes de dar la tarea por terminada**. Mantener esta documentación al día es obligatorio para evitar regresiones y problemas futuros.
+>
+> **REGLA MANDATORIA DE INTERNACIONALIZACIÓN (i18n):**
+> Todo texto visible de la UI **DEBE** pasar por el sistema de diccionarios tipados estilo Android en `site/src/jsMain/kotlin/ar/com/martinrevert/web/i18n/` (`AppStrings`). **NUNCA** hardcodear textos nuevos directamente en los composables. Ante cualquier creación, agregado o modificación de textos o idiomas, **TODOS los 8 idiomas oficiales (`es`, `en`, `de`, `fr`, `pt`, `it`, `zh`, `ja`) deben mantenerse sincronizados** (con fallback obligatorio a **`en`** para cualquier otro idioma del dispositivo).
+>
+> **REGLA MANDATORIA DE PRIVACIDAD (REPO PÚBLICO):**
+> Este repositorio es **público**. **NUNCA** commitear contraseñas, API keys, tokens, IPs internas, IDs de webhooks privados, dumps SQL ni rutas locales con nombres de usuario. Toda configuración sensible debe inyectarse únicamente por variables de entorno en Portainer.
+
+---
+
+## 1. Visión General y Stack Tecnológico
+
+Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar`), diseñado con enfoque *dark-mode first*, glassmorphism CSS nativo, Bento Grid, CV interactivo, blog dinámico multilingüe con CMS WYSIWYG y asistente IA propio (**Robotito**).
+
+* **Framework:** Kobweb `0.25.1` (Kotlin Multiplatform `2.4.10`, Compose HTML / Silk, modo Full-Stack `includeServer = true` con Ktor embebido).
+* **Build Tool:** Gradle `9.6.1` (con `kotlinx.serialization`).
+* **Runtime Producción:** Docker sobre **`eclipse-temurin:25-jre-alpine`** (Java 25 LTS, arquitectura nativa **`linux/arm64`**), gestionado vía **Portainer GitOps**.
+* **Base de Datos:** **MariaDB** (`mariadb:latest`), pool **HikariCP** + driver `org.mariadb.jdbc:mariadb-java-client`. Tablas: `blog_posts` y `blog_post_translations`.
+* **Asistente IA (`Robotito`):** Workflow de **n8n** con `AI Agent` + OpenRouter + memoria de sesión, consumido internamente vía proxy `/api/chat` (`N8N_CHAT_WEBHOOK_URL`).
+* **Traductor IA del Blog:** Workflow de **n8n** con `openrouter/free`, consumido internamente vía `N8N_TRANSLATE_WEBHOOK_URL` al guardar o editar artículos.
+* **Editor WYSIWYG (`/admin`):** **Quill 2** (`quill@2.0.3`, licencia MIT) con tema adaptado a modo noche/día.
+* **Edge y Seguridad (Cloudflare):**
+  * Cloudflare Tunnel hacia el contenedor en puerto 80 (sin exponer puertos en el router).
+  * SSL/TLS `Full (Strict)`, TLS mínimo `1.2`, Always Use HTTPS, HSTS (`nosniff: true`).
+  * **Cloudflare Access** protegiendo `/admin`.
+  * **Cache Rules:** bypass en `/api/*` y `/admin*`; TTL de 5 minutos (`300s`) en `/web.js` y `/styles.css`.
+  * **SEO & AI Crawlers:** `ai_bots_protection: disabled` para permitir indexación junto con `/robots.txt`, `/llms.txt`, `/api/sitemap` y JSON-LD (`Person`, `WebSite`, `BlogPosting`).
+
+---
+
+## 2. Internacionalización (i18n) — UI y Blog Dinámico
+
+* **Idiomas soportados (8):** Español (`es`), Inglés (`en`, **fallback por defecto**), Alemán (`de`), Francés (`fr`), Portugués (`pt`), Italiano (`it`), Chino (`zh`) y Japonés (`ja`).
+* **Detección automática:** `detectDeviceLang()` lee `window.navigator.languages` / `window.navigator.language` del dispositivo cliente y hace fallback a `en` para cualquier otro idioma. El visitante también puede cambiar el idioma desde el selector en la barra superior (`localStorage` clave `mr_lang`).
+* **Diccionarios estilo Android:** `I18n.kt` define el contrato `data class AppStrings(...)` y existen 8 archivos dedicados (`StringsEn.kt`, `StringsEs.kt`, `StringsDe.kt`, `StringsFr.kt`, `StringsPt.kt`, `StringsIt.kt`, `StringsZh.kt`, `StringsJa.kt`). El compilador de Kotlin garantiza que ninguna clave falte en ninguno de los 8 idiomas.
+* **Traducción automática de posts:** Al crear/editar un post (`POST /api/posts` o `PUT /api/posts?id=...`), `PostTranslator.kt` llama a `N8N_TRANSLATE_WEBHOOK_URL` y `BlogDatabase.saveTranslations()` persiste las 8 versiones en `blog_post_translations` (`ON DELETE CASCADE`). También existe `POST /api/posts?action=retranslate&id=<id>` para re-traducir posts existentes.
+
+---
+
+## 3. Qué HACER y Qué NO HACER (Antirregresiones)
+
+### ✅ QUÉ HACER
+1. **Mantener `-Xmx3g` en `gradle.properties`:** tanto `org.gradle.jvmargs=-Xmx3g` como `kotlin.daemon.jvmargs=-Xmx3g` son necesarios para que `:site:compileDevelopmentExecutableKotlinJs` no falle por `OutOfMemoryError`.
+2. **Forzar `HTTP/1.1` en clientes Java `HttpClient` (`Chat.kt`, `PostTranslator.kt`):** usar `.version(HttpClient.Version.HTTP_1_1)` al hablar con n8n (Node.js/Express se cuelga en `POST` si recibe `Upgrade: h2c`).
+3. **Mantener `server.cors.hosts` en `site/.kobweb/conf.yaml`:** incluir `martinrevert.com.ar` y `www.martinrevert.com.ar` con `https` y `http` para evitar `403 Forbidden` en `POST`/`PUT`/`DELETE` detrás de Cloudflare Tunnel.
+4. **Compartir la red Docker externa `n8n_n8n_network`:** permite que `martinrevert-web` resuelva `mariadb` y `n8n` por DNS interno sin hairpin NAT ni IPs fijas.
+5. **Purgar la caché de Cloudflare** tras deploys con cambios en `/web.js` o `/styles.css` si necesitás ver el cambio antes del TTL de 5 minutos.
+6. **Respetar diseño y UX:** modo noche por defecto, glassmorphism CSS nativo (`backdrop-filter`, no Haze 2.1 que es Canvas/Skia), chat de Robotito embebido en `#contacto` (no botón flotante).
+
+### ❌ QUÉ NO HACER
+1. **NO usar `.kobweb/server/start.sh` en el `Dockerfile`:** mantener `ENTRYPOINT ["java", ..., "-jar", ".kobweb/server/server.jar"]` para compatibilidad con Alpine Linux.
+2. **NO poner `&` sin escapar dentro de `unsafe { ... }` en `site/build.gradle.kts`:** `kobwebGenSiteIndex` parsea `<head>` como XML estricto (SAX).
+3. **NO exponer n8n ni MariaDB a internet:** el acceso del sitio debe ser siempre interno vía `/api/*`.
+4. **NO hardcodear secretos, IPs privadas ni credenciales en el código o `docker-compose.yml`:** inyectar siempre vía variables de entorno del Stack de Portainer (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `N8N_CHAT_WEBHOOK_URL`, `N8N_TRANSLATE_WEBHOOK_URL`).
+5. **NO inventar historial laboral/educación en `CvData.kt`** sin datos reales del usuario.
+
+---
+
+## 4. Flujo de Build y Deploy (GitHub Actions + GHCR + Portainer GitOps)
+
+El despliegue a producción se dispara automáticamente al pushear a la rama **`master`**:
+
+1. **GitHub Actions (`.github/workflows/deploy.yml`):**
+   * Exporta Kobweb full-stack (`kobweb export --layout fullstack --notty`) con JDK 25.
+   * Construye la imagen **`linux/arm64`** (`eclipse-temurin:25-jre-alpine`) y la publica en **`ghcr.io/martinrevert/web:<sha>`** y `:latest`.
+   * Actualiza la etiqueta `image:` en `docker-compose.yml` con `[skip ci]` para evitar race conditions.
+2. **Portainer GitOps (`martinrevert-web` Stack sobre `refs/heads/master`):**
+   * Detecta el cambio en `docker-compose.yml`, descarga la imagen nueva (`ForcePullImage: true`) y recrea el contenedor automáticamente.
+   * Las variables de entorno sensibles viven únicamente en la configuración del Stack en Portainer.

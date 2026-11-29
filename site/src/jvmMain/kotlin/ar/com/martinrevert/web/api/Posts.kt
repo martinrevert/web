@@ -1,0 +1,127 @@
+package ar.com.martinrevert.web.api
+
+import ar.com.martinrevert.web.db.BlogDatabase
+import ar.com.martinrevert.web.i18n.PostTranslator
+import ar.com.martinrevert.web.model.ApiResponse
+import ar.com.martinrevert.web.model.BlogPostRequest
+import com.varabyte.kobweb.api.Api
+import com.varabyte.kobweb.api.ApiContext
+import com.varabyte.kobweb.api.http.HttpMethod
+import com.varabyte.kobweb.api.http.bodyOf
+import com.varabyte.kobweb.api.http.text
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+@Api
+suspend fun posts(ctx: ApiContext) {
+    try {
+        when (ctx.req.method) {
+            HttpMethod.GET -> {
+                val includeDrafts = ctx.req.params["all"] == "true"
+                val lang = ctx.req.params["lang"]
+                val list = BlogDatabase.listPosts(includeDrafts, lang)
+                ctx.res.body = bodyOf(json.encodeToString(list), "application/json")
+            }
+
+            HttpMethod.POST -> {
+                val action = ctx.req.params["action"]
+                if (action == "retranslate") {
+                    val id = ctx.req.params["id"]?.toLongOrNull()
+                    val existing = if (id != null) BlogDatabase.getById(id) else null
+                    if (existing == null) {
+                        ctx.res.status = 404
+                        ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
+                        return
+                    }
+                    val req = BlogPostRequest(
+                        title = existing.title,
+                        slug = existing.slug,
+                        excerpt = existing.excerpt,
+                        contentHtml = existing.contentHtml,
+                        coverImageUrl = existing.coverImageUrl,
+                        tags = existing.tags,
+                        seoDescription = existing.seoDescription,
+                        published = existing.published
+                    )
+                    val translations = PostTranslator.translate(req)
+                    BlogDatabase.saveTranslations(existing.id, translations)
+                    val refreshed = BlogDatabase.getById(existing.id)!!
+                    ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
+                    return
+                }
+
+                val rawBody = ctx.req.body?.text() ?: ""
+                if (rawBody.isBlank()) {
+                    ctx.res.status = 400
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Empty body")), "application/json")
+                    return
+                }
+                val req = json.decodeFromString<BlogPostRequest>(rawBody)
+                if (req.title.isBlank()) {
+                    ctx.res.status = 400
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Title is required")), "application/json")
+                    return
+                }
+                val created = BlogDatabase.createPost(req)
+                val translations = PostTranslator.translate(req)
+                BlogDatabase.saveTranslations(created.id, translations)
+                val refreshed = BlogDatabase.getById(created.id) ?: created
+                ctx.res.status = 201
+                ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
+            }
+
+            HttpMethod.PUT -> {
+                val id = ctx.req.params["id"]?.toLongOrNull()
+                if (id == null) {
+                    ctx.res.status = 400
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Missing id parameter")), "application/json")
+                    return
+                }
+                val rawBody = ctx.req.body?.text() ?: ""
+                val req = json.decodeFromString<BlogPostRequest>(rawBody)
+                val updated = BlogDatabase.updatePost(id, req)
+                if (updated == null) {
+                    ctx.res.status = 404
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
+                } else {
+                    val translations = PostTranslator.translate(req)
+                    BlogDatabase.saveTranslations(id, translations)
+                    val refreshed = BlogDatabase.getById(id) ?: updated
+                    ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
+                }
+            }
+
+            HttpMethod.DELETE -> {
+                val id = ctx.req.params["id"]?.toLongOrNull()
+                if (id == null) {
+                    ctx.res.status = 400
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Missing id parameter")), "application/json")
+                    return
+                }
+                val deleted = BlogDatabase.deletePost(id)
+                if (deleted) {
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(true, "Post deleted", id)), "application/json")
+                } else {
+                    ctx.res.status = 404
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
+                }
+            }
+
+            else -> {
+                ctx.res.status = 405
+                ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Method not allowed")), "application/json")
+            }
+        }
+    } catch (e: Exception) {
+        ctx.res.status = 500
+        ctx.res.body = bodyOf(
+            json.encodeToString(ApiResponse(false, "Server error: ${e.message ?: "unknown"}")),
+            "application/json"
+        )
+    }
+}

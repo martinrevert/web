@@ -1,0 +1,20 @@
+# Martin Revert — Sitio Web Personal
+
+> Passionate about building things. Technic, yes, but with product vision ALWAYS.
+
+## Acerca de
+Martin Revert es un ingeniero de software radicado en Argentina, enfocado en desarrollo Android, Kotlin Multiplatform, Java, Spring Boot, GraalVM y construcción de productos digitales end-to-end.
+
+## Secciones principales
+- [Inicio](https://martinrevert.com.ar/): Presentación, proyectos destacados y enfoque técnico-producto.
+- [Curriculum Vitae](https://martinrevert.com.ar/#cv): Experiencia, stack tecnológico, proyectos open-source y formación.
+- [Blog Técnico](https://martinrevert.com.ar/blog): Artículos dinámicos sobre ingeniería de software, Kotlin, arquitectura y homelab.
+
+## Perfiles oficiales
+- LinkedIn: https://www.linkedin.com/in/martinrevert
+- GitHub: https://github.com/martinrevert
+- Stack Overflow: https://stackoverflow.com/users/1392683/martin-revert
+
+## Feeds y metadatos
+- API pública de artículos (JSON): https://martinrevert.com.ar/api/posts
+- Sitemap XML: https://martinrevert.com.ar/api/sitemap

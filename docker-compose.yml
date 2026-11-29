@@ -1,0 +1,21 @@
+services:
+  martinrevert-web:
+    image: ghcr.io/martinrevert/web:latest
+    container_name: martinrevert-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      DB_HOST: ${DB_HOST:-mariadb}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-martinrevert_web}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      N8N_CHAT_WEBHOOK_URL: ${N8N_CHAT_WEBHOOK_URL}
+      N8N_TRANSLATE_WEBHOOK_URL: ${N8N_TRANSLATE_WEBHOOK_URL}
+    networks:
+      - n8n_n8n_network
+
+networks:
+  n8n_n8n_network:
+    external: true

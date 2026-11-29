@@ -1,0 +1,81 @@
+package ar.com.martinrevert.web.api
+
+import ar.com.martinrevert.web.model.ApiResponse
+import ar.com.martinrevert.web.model.BlogPost
+import ar.com.martinrevert.web.model.BlogPostRequest
+import kotlinx.browser.window
+import kotlinx.coroutines.await
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.w3c.fetch.Headers
+import org.w3c.fetch.RequestInit
+
+object BlogClient {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    suspend fun fetchPosts(includeDrafts: Boolean = false, lang: String? = null): List<BlogPost> {
+        val params = buildList {
+            if (includeDrafts) add("all=true")
+            if (!lang.isNullOrBlank()) add("lang=$lang")
+        }
+        val url = if (params.isEmpty()) "/api/posts" else "/api/posts?${params.joinToString("&")}"
+        val res = window.fetch(url).await()
+        if (!res.ok) throw IllegalStateException("HTTP ${res.status}")
+        val text = res.text().await()
+        return json.decodeFromString(text)
+    }
+
+    suspend fun fetchPostBySlug(slug: String, lang: String? = null): BlogPost? {
+        val encoded = js("encodeURIComponent")(slug) as String
+        val langParam = if (!lang.isNullOrBlank()) "&lang=$lang" else ""
+        val res = window.fetch("/api/post?slug=$encoded$langParam").await()
+        if (res.status.toInt() == 404) return null
+        if (!res.ok) throw IllegalStateException("HTTP ${res.status}")
+        val text = res.text().await()
+        return json.decodeFromString(text)
+    }
+
+    suspend fun createPost(req: BlogPostRequest): BlogPost {
+        val headers = Headers().apply { append("Content-Type", "application/json") }
+        val init = RequestInit(method = "POST", headers = headers, body = json.encodeToString(req))
+        val res = window.fetch("/api/posts", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun updatePost(id: Long, req: BlogPostRequest): BlogPost {
+        val headers = Headers().apply { append("Content-Type", "application/json") }
+        val init = RequestInit(method = "PUT", headers = headers, body = json.encodeToString(req))
+        val res = window.fetch("/api/posts?id=$id", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun retranslatePost(id: Long): BlogPost {
+        val init = RequestInit(method = "POST")
+        val res = window.fetch("/api/posts?action=retranslate&id=$id", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun deletePost(id: Long): Boolean {
+        val init = RequestInit(method = "DELETE")
+        val res = window.fetch("/api/posts?id=$id", init).await()
+        if (!res.ok) {
+            val text = res.text().await()
+            throw IllegalStateException(parseError(text, res.status.toInt()))
+        }
+        return true
+    }
+
+    private fun parseError(text: String, status: Int): String {
+        return runCatching { json.decodeFromString<ApiResponse>(text).message }
+            .getOrDefault("Error HTTP $status")
+    }
+}
