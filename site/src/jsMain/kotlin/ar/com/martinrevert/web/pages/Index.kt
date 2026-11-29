@@ -176,46 +176,48 @@ fun HomePage() {
                             A(href = "/blog", attrs = { classes("btn-secondary") }) { Text(s.bentoBlogViewAll) }
                         }
 
-                        if (postsLoading) {
-                            P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.bentoBlogLoading) }
-                        } else if (recentPosts.isEmpty()) {
-                            P(attrs = { style { property("color", "var(--text-secondary)") } }) { Text(s.bentoBlogEmpty) }
-                        } else {
-                            Div(attrs = {
-                                style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(12.px) }
-                            }) {
-                                recentPosts.forEach { post ->
-                                    A(href = "/blog/post?slug=${post.slug}", attrs = {
-                                        style {
-                                            display(DisplayStyle.Block)
-                                            padding(16.px)
-                                            borderRadius(14.px)
-                                            property("background", "var(--bg-elevated)")
-                                            property("border", "1px solid var(--glass-border)")
-                                        }
-                                    }) {
-                                        Div(attrs = {
+                        Div(attrs = { style { minHeight(140.px) } }) {
+                            if (postsLoading) {
+                                P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.bentoBlogLoading) }
+                            } else if (recentPosts.isEmpty()) {
+                                P(attrs = { style { property("color", "var(--text-secondary)") } }) { Text(s.bentoBlogEmpty) }
+                            } else {
+                                Div(attrs = {
+                                    style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(12.px) }
+                                }) {
+                                    recentPosts.forEach { post ->
+                                        A(href = "/blog/post?slug=${post.slug}", attrs = {
                                             style {
-                                                display(DisplayStyle.Flex)
-                                                justifyContent(JustifyContent.SpaceBetween)
-                                                gap(12.px)
-                                                flexWrap(FlexWrap.Wrap)
+                                                display(DisplayStyle.Block)
+                                                padding(16.px)
+                                                borderRadius(14.px)
+                                                property("background", "var(--bg-elevated)")
+                                                property("border", "1px solid var(--glass-border)")
                                             }
                                         }) {
-                                            B(attrs = { style { fontSize(1.02.cssRem) } }) { Text(post.title) }
-                                            Span(attrs = {
-                                                classes("font-mono")
-                                                style { fontSize(0.78.cssRem); property("color", "var(--text-muted)") }
-                                            }) { Text("${post.readingTimeMinutes} ${s.readingTimeShort}") }
-                                        }
-                                        if (post.excerpt.isNotBlank()) {
-                                            P(attrs = {
+                                            Div(attrs = {
                                                 style {
-                                                    margin(6.px, 0.px, 0.px, 0.px)
-                                                    fontSize(0.9.cssRem)
-                                                    property("color", "var(--text-secondary)")
+                                                    display(DisplayStyle.Flex)
+                                                    justifyContent(JustifyContent.SpaceBetween)
+                                                    gap(12.px)
+                                                    flexWrap(FlexWrap.Wrap)
                                                 }
-                                            }) { Text(post.excerpt) }
+                                            }) {
+                                                B(attrs = { style { fontSize(1.02.cssRem) } }) { Text(post.title) }
+                                                Span(attrs = {
+                                                    classes("font-mono")
+                                                    style { fontSize(0.78.cssRem); property("color", "var(--text-muted)") }
+                                                }) { Text("${post.readingTimeMinutes} ${s.readingTimeShort}") }
+                                            }
+                                            if (post.excerpt.isNotBlank()) {
+                                                P(attrs = {
+                                                    style {
+                                                        margin(6.px, 0.px, 0.px, 0.px)
+                                                        fontSize(0.9.cssRem)
+                                                        property("color", "var(--text-secondary)")
+                                                    }
+                                                }) { Text(post.excerpt) }
+                                            }
                                         }
                                     }
                                 }

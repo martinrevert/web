@@ -25,3 +25,4 @@ Allow: /
 Disallow: /admin
 
 Sitemap: https://martinrevert.com.ar/api/sitemap
+Agentmap: https://martinrevert.com.ar/.well-known/ard.json
