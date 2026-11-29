@@ -150,7 +150,7 @@ fun HomePage() {
                         }) {
                             ExternalProfileLink("LinkedIn", "linkedin.com/in/martinrevert", "https://www.linkedin.com/in/martinrevert")
                             ExternalProfileLink("GitHub", "github.com/martinrevert", "https://github.com/martinrevert")
-                            ExternalProfileLink("Stack Overflow", s.bentoStackOverflowSub, "https://stackoverflow.com/users/1392683/martin-revert")
+                            ExternalProfileLink("Stack Overflow", s.bentoStackOverflowSub, "https://stackoverflow.com/users/4030615/martin-revert")
                         }
                     }
 

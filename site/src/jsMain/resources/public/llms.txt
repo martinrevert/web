@@ -13,7 +13,7 @@ Martin Revert es un ingeniero de software radicado en Argentina, enfocado en des
 ## Perfiles oficiales
 - LinkedIn: https://www.linkedin.com/in/martinrevert
 - GitHub: https://github.com/martinrevert
-- Stack Overflow: https://stackoverflow.com/users/1392683/martin-revert
+- Stack Overflow: https://stackoverflow.com/users/4030615/martin-revert
 
 ## Feeds y metadatos
 - API pública de artículos (JSON): https://martinrevert.com.ar/api/posts

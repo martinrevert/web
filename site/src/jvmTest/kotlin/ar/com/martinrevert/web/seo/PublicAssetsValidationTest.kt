@@ -49,6 +49,13 @@ class PublicAssetsValidationTest {
     }
 
     @Test
+    fun llmsTxtContainsOfficialProfileLinks() {
+        val llms = File(publicDir, "llms.txt").readText()
+        assertTrue(llms.contains("https://stackoverflow.com/users/4030615/martin-revert"))
+        assertFalse(llms.contains("1392683"))
+    }
+
+    @Test
     fun gtmJsUsesOptionalFontsDisplayAndSkipsAdminForGa4() {
         val gtm = File(publicDir, "gtm.js").readText()
         assertTrue(gtm.contains("display=optional"), "Google Fonts must use display=optional to prevent mobile CLS")

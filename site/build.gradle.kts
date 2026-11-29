@@ -73,7 +73,7 @@ kobweb {
                               "sameAs": [
                                 "https://www.linkedin.com/in/martinrevert",
                                 "https://github.com/martinrevert",
-                                "https://stackoverflow.com/users/1392683/martin-revert"
+                                "https://stackoverflow.com/users/4030615/martin-revert"
                               ],
                               "knowsAbout": ["Kotlin", "Kotlin Multiplatform", "Android", "Java", "Spring Boot", "GraalVM", "Docker", "Cloudflare", "Product Engineering"]
                             },

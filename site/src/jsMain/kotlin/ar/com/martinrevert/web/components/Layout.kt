@@ -196,7 +196,7 @@ fun SiteFooter() {
             }) {
                 A(href = "https://www.linkedin.com/in/martinrevert", attrs = { attr("target", "_blank"); attr("rel", "noopener noreferrer") }) { Text("LinkedIn") }
                 A(href = "https://github.com/martinrevert", attrs = { attr("target", "_blank"); attr("rel", "noopener noreferrer") }) { Text("GitHub") }
-                A(href = "https://stackoverflow.com/users/1392683/martin-revert", attrs = { attr("target", "_blank"); attr("rel", "noopener noreferrer") }) { Text("Stack Overflow") }
+                A(href = "https://stackoverflow.com/users/4030615/martin-revert", attrs = { attr("target", "_blank"); attr("rel", "noopener noreferrer") }) { Text("Stack Overflow") }
                 A(href = "/llms.txt") { Text("llms.txt") }
                 A(href = "/api/sitemap") { Text("Sitemap") }
             }
