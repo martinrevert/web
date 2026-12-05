@@ -5,4 +5,4 @@ COPY site/.kobweb /app/.kobweb
 
 EXPOSE 80
 
-ENTRYPOINT ["java", "-Dkobweb.server.environment=PROD", "-Dkobweb.site.layout=FULLSTACK", "-Dio.ktor.development=false", "-jar", ".kobweb/server/server.jar"]
+ENTRYPOINT ["/bin/sh", "-c", "rm -f /app/.kobweb/server/state.yaml && exec java -Dkobweb.server.environment=PROD -Dkobweb.site.layout=FULLSTACK -Dio.ktor.development=false -jar .kobweb/server/server.jar"]

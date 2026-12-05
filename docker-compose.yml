@@ -2,6 +2,7 @@ services:
   martinrevert-web:
     image: ghcr.io/martinrevert/web:9969e4e
     container_name: martinrevert-web
+    init: true
     restart: unless-stopped
     ports:
       - "80:80"
