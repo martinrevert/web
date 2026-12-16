@@ -49,6 +49,11 @@ kobweb {
                     defer = true
                 }
 
+                // Vector favicon alongside /favicon.ico
+                link(rel = "icon", href = "/logo.svg") {
+                    attributes["type"] = "image/svg+xml"
+                }
+
                 // Custom Glassmorphism, Theme Variables & Micro-interactions
                 link(rel = "stylesheet", href = "/styles.css")
 

@@ -6,9 +6,11 @@ import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.Lang
 import ar.com.martinrevert.web.i18n.LocalAppLangState
 import com.varabyte.kobweb.silk.theme.colors.ColorMode
+import kotlinx.browser.document
 import org.jetbrains.compose.web.attributes.selected
 import org.jetbrains.compose.web.css.*
 import org.jetbrains.compose.web.dom.*
+import org.w3c.dom.svg.SVGElement
 
 @Composable
 fun PageLayout(content: @Composable () -> Unit) {
@@ -51,22 +53,15 @@ fun SiteHeader() {
             attr("aria-label", "Main navigation")
         }) {
             A(href = "/", attrs = {
+                attr("aria-label", "martinrevert.com.ar")
                 style {
                     display(DisplayStyle.Flex)
                     alignItems(AlignItems.Center)
-                    gap(10.px)
-                    fontWeight(700)
-                    fontSize(1.05.cssRem)
+                    property("flex-shrink", "0")
+                    color(Color("var(--text-primary)"))
                 }
             }) {
-                Span(attrs = {
-                    classes("font-display", "gradient-text")
-                    style {
-                        fontSize(1.25.cssRem)
-                        fontWeight(700)
-                    }
-                }) { Text("MR.") }
-                Span(attrs = { classes("font-display") }) { Text("Martin Revert") }
+                HorizontalBrandLogo()
             }
 
             Div(attrs = { classes("nav-links") }) {
@@ -199,6 +194,84 @@ fun SiteFooter() {
                 A(href = "https://stackoverflow.com/users/876001/martin-revert", attrs = { attr("target", "_blank"); attr("rel", "noopener noreferrer") }) { Text("Stack Overflow") }
                 A(href = "/llms.txt") { Text("llms.txt") }
                 A(href = "/api/sitemap") { Text("Sitemap") }
+            }
+        }
+    }
+}
+
+private fun svgTag(tagName: String): ElementBuilder<SVGElement> = object : ElementBuilder<SVGElement> {
+    override fun create(): SVGElement = document.createElementNS("http://www.w3.org/2000/svg", tagName) as SVGElement
+}
+
+@Composable
+private fun SvgRect(x: String, y: String, width: String, height: String, rx: String, fill: String) {
+    TagElement(
+        elementBuilder = svgTag("rect"),
+        applyAttrs = {
+            attr("x", x)
+            attr("y", y)
+            attr("width", width)
+            attr("height", height)
+            attr("rx", rx)
+            attr("fill", fill)
+        },
+        content = null
+    )
+}
+
+/**
+ * Horizontal brand logo matching `/logohorizontal.svg`, adapting foreground color to Dark/Light theme.
+ */
+@Composable
+private fun HorizontalBrandLogo() {
+    TagElement(
+        elementBuilder = svgTag("svg"),
+        applyAttrs = {
+            attr("viewBox", "0 0 336 64")
+            attr("width", "189")
+            attr("height", "36")
+            attr("aria-hidden", "true")
+            style {
+                display(DisplayStyle.Block)
+                height(36.px)
+                property("width", "auto")
+                maxWidth(100.percent)
+            }
+        }
+    ) {
+        TagElement(elementBuilder = svgTag("g"), applyAttrs = { attr("id", "simbolo") }) {
+            SvgRect(x = "8", y = "17", width = "11", height = "37", rx = "2", fill = "currentColor")
+            SvgRect(x = "23", y = "10", width = "11", height = "28", rx = "2", fill = "var(--accent-primary)")
+            SvgRect(x = "23", y = "42", width = "11", height = "12", rx = "2", fill = "currentColor")
+            SvgRect(x = "38", y = "17", width = "11", height = "37", rx = "2", fill = "currentColor")
+        }
+        TagElement(
+            elementBuilder = svgTag("text"),
+            applyAttrs = {
+                attr("x", "64")
+                attr("y", "41")
+                attr("font-family", "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif")
+                attr("font-size", "24")
+                attr("letter-spacing", "-0.5")
+            }
+        ) {
+            TagElement(
+                elementBuilder = svgTag("tspan"),
+                applyAttrs = {
+                    attr("font-weight", "700")
+                    attr("fill", "currentColor")
+                }
+            ) {
+                Text("martinrevert")
+            }
+            TagElement(
+                elementBuilder = svgTag("tspan"),
+                applyAttrs = {
+                    attr("font-weight", "500")
+                    attr("fill", "var(--accent-primary)")
+                }
+            ) {
+                Text(".com.ar")
             }
         }
     }
