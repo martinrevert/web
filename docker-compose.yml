@@ -1,6 +1,6 @@
 services:
   martinrevert-web:
-    image: ghcr.io/martinrevert/web:536dbd8
+    image: ghcr.io/martinrevert/web:4ebd30d
     container_name: martinrevert-web
     init: true
     restart: unless-stopped
