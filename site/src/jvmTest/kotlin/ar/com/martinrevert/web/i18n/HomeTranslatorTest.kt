@@ -55,12 +55,20 @@ class HomeTranslatorTest {
         assertTrue(extracted.values.contains("UTN"))
         assertTrue(extracted.values.contains("Uno"))
         assertTrue(extracted.values.contains("Conectar en LinkedIn →"))
+        assertTrue(extracted.containsKey("navbar.link.nav-home.label"))
+        assertTrue(extracted.containsKey("footer.tagline"))
 
         val translatedMap = extracted.mapValues { (k, v) ->
-            if (k.contains("titleGradient")) "with product vision." else "$v [EN]"
+            when {
+                k.contains("titleGradient") -> "with product vision."
+                k == "footer.tagline" -> "Built with Kotlin Multiplatform."
+                else -> "$v [EN]"
+            }
         }
         val applied = HomeTranslator.applyTranslations(base, translatedMap)
         assertEquals("with product vision.", applied.sections.first().hero?.titleGradient)
+        assertEquals("Built with Kotlin Multiplatform.", applied.footer?.tagline)
+        assertEquals("Inicio [EN]", applied.navbar?.links?.first()?.label)
         val listCard = applied.sections[1].cards.last()
         assertEquals(6, listCard.colSpan)
         assertEquals(2, listCard.rowSpan)
@@ -97,7 +105,7 @@ class HomeTranslatorTest {
                     "en": {
                       "title": "Home CMS",
                       "excerpt": "Home",
-                      "contentHtml": "<div data-idx=\"0\">[K0] Hero EN</div>\n<div data-idx=\"1\">[K1] Badge EN</div>",
+                      "contentHtml": "<div data-idx=\"0\">[K0] Brand EN</div>\n<div data-idx=\"1\">[K1] Home EN</div>",
                       "seoDescription": "Home",
                       "tags": []
                     }
@@ -116,8 +124,8 @@ class HomeTranslatorTest {
             HomeTranslator.fallbackBlogWebhookUrlProvider = { blogUrl }
             val (bundleRes, bundleWarn) = HomeTranslator.translate(HomeConfigDefaults.defaultSpanish())
             assertTrue(bundleWarn.isEmpty())
-            assertEquals("Hero EN", bundleRes["en"]?.sections?.first()?.title)
-            assertEquals("Badge EN", bundleRes["en"]?.sections?.first()?.hero?.badge)
+            assertEquals("Brand EN", bundleRes["en"]?.navbar?.brandAriaLabel)
+            assertEquals("Home EN", bundleRes["en"]?.navbar?.links?.first()?.label)
         } finally {
             dedicatedServer.stop(0)
             blogServer.stop(0)

@@ -11,9 +11,11 @@ import ar.com.martinrevert.web.model.HomeContactConfig
 import ar.com.martinrevert.web.model.HomeCvConfig
 import ar.com.martinrevert.web.model.HomeCvEducation
 import ar.com.martinrevert.web.model.HomeCvExperience
+import ar.com.martinrevert.web.model.HomeFooterConfig
 import ar.com.martinrevert.web.model.HomeHeroConfig
 import ar.com.martinrevert.web.model.HomeLinkItem
 import ar.com.martinrevert.web.model.HomeLinkStyle
+import ar.com.martinrevert.web.model.HomeNavbarConfig
 import ar.com.martinrevert.web.model.HomePageConfig
 import ar.com.martinrevert.web.model.HomeSectionConfig
 import ar.com.martinrevert.web.model.HomeSectionType
@@ -79,8 +81,41 @@ object HomeClient {
         }.getOrElse { "HTTP $status" }
     }
 
+    fun defaultNavbarForStrings(s: AppStrings): HomeNavbarConfig = HomeNavbarConfig(
+        visible = true,
+        sticky = true,
+        showLogo = true,
+        brandAriaLabel = "martinrevert.com.ar",
+        showLanguageSelector = true,
+        showThemeToggle = true,
+        links = listOf(
+            HomeLinkItem("nav-home", s.navHome, "", "/", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-cv", s.navCv, "", "/#cv", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-blog", s.navBlog, "", "/blog", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-contact", s.navContact, "", "/#contacto", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-admin", s.navAdmin, "", "/admin", HomeLinkStyle.SUBTLE)
+        )
+    )
+
+    fun defaultFooterForStrings(s: AppStrings): HomeFooterConfig = HomeFooterConfig(
+        visible = true,
+        brandTitle = "Martin Revert",
+        tagline = s.footerTagline,
+        copyright = "",
+        centered = false,
+        links = listOf(
+            HomeLinkItem("foot-li", "LinkedIn", "", "https://www.linkedin.com/in/martinrevert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-gh", "GitHub", "", "https://github.com/martinrevert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-so", "Stack Overflow", "", "https://stackoverflow.com/users/876001/martin-revert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-llms", "llms.txt", "", "/llms.txt", HomeLinkStyle.SUBTLE, false),
+            HomeLinkItem("foot-sitemap", "Sitemap", "", "/api/sitemap", HomeLinkStyle.SUBTLE, false)
+        )
+    )
+
     fun defaultConfigForStrings(s: AppStrings): HomePageConfig = HomePageConfig(
         version = 1,
+        navbar = defaultNavbarForStrings(s),
+        footer = defaultFooterForStrings(s),
         sections = listOf(
             HomeSectionConfig(
                 id = "hero",

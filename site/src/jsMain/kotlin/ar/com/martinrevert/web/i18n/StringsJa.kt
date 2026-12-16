@@ -197,5 +197,16 @@ val StringsJa = AppStrings(
     homeCmsTranslatingBg = "AIで8言語に翻訳中（1〜5分かかる場合があります）...",
     homeCmsTranslationErrorPrefix = "翻訳エラー: ",
     homeCmsPublishOnly = "公開（翻訳なし）",
-    homeCmsPublishedOnlyMsg = "翻訳なしでホームを公開しました（全言語のレイアウトを同期）。"
+    homeCmsPublishedOnlyMsg = "翻訳なしでホームを公開しました（全言語のレイアウトを同期）。",
+    homeCmsNavbarTitle = "ナビゲーションバー (Navbar)",
+    homeCmsFooterTitle = "フッター (Footer)",
+    homeCmsNavStickyLabel = "スクロール時に固定 (Sticky)",
+    homeCmsNavShowLogoLabel = "横長ロゴを表示",
+    homeCmsNavShowLangLabel = "言語セレクターを表示",
+    homeCmsNavShowThemeLabel = "昼/夜テーマ切替を表示",
+    homeCmsFooterCenteredLabel = "中央揃えレイアウト（縦並び）",
+    homeCmsFooterBrandLabel = "ブランドタイトル",
+    homeCmsFooterTaglineLabel = "タグライン / 説明",
+    homeCmsFooterCopyrightLabel = "コピーライト（任意）",
+    homeCmsOpenNewTabLabel = "新しいタブ"
 )

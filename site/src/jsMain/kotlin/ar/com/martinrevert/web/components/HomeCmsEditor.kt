@@ -12,6 +12,9 @@ import org.jetbrains.compose.web.attributes.InputType
 import org.jetbrains.compose.web.css.*
 import org.jetbrains.compose.web.dom.*
 
+private const val SECTION_NAVBAR = "__navbar__"
+private const val SECTION_FOOTER = "__footer__"
+
 private val ALL_LANGS = listOf("es", "en", "de", "fr", "pt", "it", "zh", "ja")
 private val COL_SPANS = listOf(3, 4, 5, 6, 7, 8, 9, 10, 12)
 
@@ -42,7 +45,7 @@ fun HomeCmsEditor(
         adminState = state
         draftConfig = state.draft
         draftTranslations = state.draftTranslations
-        if (state.draft.sections.none { it.id == selectedSectionId }) {
+        if (selectedSectionId != SECTION_NAVBAR && selectedSectionId != SECTION_FOOTER && state.draft.sections.none { it.id == selectedSectionId }) {
             selectedSectionId = state.draft.sections.firstOrNull()?.id ?: "hero"
         }
     }
@@ -300,12 +303,14 @@ fun HomeCmsEditor(
                     if (previewMobile) maxWidth(390.px) else width(100.percent)
                 }
             }) {
+                SiteHeader(previewConfig.navbar)
                 HomeRenderer(
                     config = previewConfig,
                     recentPosts = previewPosts,
                     postsLoading = false,
                     s = s
                 )
+                SiteFooter(previewConfig.footer)
             }
         }
         return
@@ -325,7 +330,25 @@ fun HomeCmsEditor(
                 }) { Text(s.homeCmsSectionsHeading) }
 
                 val sortedSections = activeConfig().sections.sortedBy { it.order }
+                val navCfg = activeConfig().navbar ?: HomeConfigDefaults.defaultNavbarSpanish()
+                val footCfg = activeConfig().footer ?: HomeConfigDefaults.defaultFooterSpanish()
                 Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(8.px) } }) {
+                    // NAVBAR ENTRY
+                    ChromeSidebarItem(
+                        title = "🧭 ${s.homeCmsNavbarTitle}",
+                        visible = navCfg.visible,
+                        selected = selectedSectionId == SECTION_NAVBAR,
+                        canToggle = editingLang == "es",
+                        s = s,
+                        onSelect = { selectedSectionId = SECTION_NAVBAR },
+                        onToggle = {
+                            updateActiveConfig { cfg ->
+                                val cur = cfg.navbar ?: HomeConfigDefaults.defaultNavbarSpanish()
+                                cfg.copy(navbar = cur.copy(visible = !cur.visible))
+                            }
+                        }
+                    )
+
                     sortedSections.forEachIndexed { idx, sec ->
                         val isSelected = selectedSectionId == sec.id
                         Div(attrs = {
@@ -376,6 +399,22 @@ fun HomeCmsEditor(
                             }
                         }
                     }
+
+                    // FOOTER ENTRY
+                    ChromeSidebarItem(
+                        title = "🦶 ${s.homeCmsFooterTitle}",
+                        visible = footCfg.visible,
+                        selected = selectedSectionId == SECTION_FOOTER,
+                        canToggle = editingLang == "es",
+                        s = s,
+                        onSelect = { selectedSectionId = SECTION_FOOTER },
+                        onToggle = {
+                            updateActiveConfig { cfg ->
+                                val cur = cfg.footer ?: HomeConfigDefaults.defaultFooterSpanish()
+                                cfg.copy(footer = cur.copy(visible = !cur.visible))
+                            }
+                        }
+                    )
                 }
             }
 
@@ -473,44 +512,66 @@ fun HomeCmsEditor(
             style { padding(26.px) }
         }) {
             val currentCfg = activeConfig()
-            val selectedSection = currentCfg.sections.firstOrNull { it.id == selectedSectionId }
-                ?: currentCfg.sections.firstOrNull()
-
-            if (selectedSection != null) {
-                SectionTitleBar(selectedSection, editingLang == "es", s) { updated ->
-                    updateActiveConfig { cfg ->
-                        cfg.copy(sections = cfg.sections.map { if (it.id == updated.id) updated else it })
+            when (selectedSectionId) {
+                SECTION_NAVBAR -> {
+                    val nav = currentCfg.navbar ?: HomeConfigDefaults.defaultNavbarSpanish()
+                    key(editingLang) {
+                        NavbarSectionEditor(nav, editingLang == "es", s) { updatedNav ->
+                            updateActiveConfig { it.copy(navbar = updatedNav) }
+                        }
                     }
                 }
 
-                when (selectedSection.type) {
-                    HomeSectionType.HERO -> selectedSection.hero?.let { hero ->
-                        HeroSectionEditor(hero, s) { newHero ->
-                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(hero = newHero) }
+                SECTION_FOOTER -> {
+                    val foot = currentCfg.footer ?: HomeConfigDefaults.defaultFooterSpanish()
+                    key(editingLang) {
+                        FooterSectionEditor(foot, editingLang == "es", s) { updatedFoot ->
+                            updateActiveConfig { it.copy(footer = updatedFoot) }
                         }
                     }
+                }
 
-                    HomeSectionType.BENTO_GRID -> BentoGridSectionEditor(
-                        cards = selectedSection.cards,
-                        selectedCardId = selectedCardId,
-                        isBaseLang = editingLang == "es",
-                        s = s,
-                        onSelectCard = { selectedCardId = it },
-                        onChangeCards = { newCards ->
-                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cards = newCards) }
+                else -> {
+                    val selectedSection = currentCfg.sections.firstOrNull { it.id == selectedSectionId }
+                        ?: currentCfg.sections.firstOrNull()
+
+                    if (selectedSection != null) {
+                        SectionTitleBar(selectedSection, editingLang == "es", s) { updated ->
+                            updateActiveConfig { cfg ->
+                                cfg.copy(sections = cfg.sections.map { if (it.id == updated.id) updated else it })
+                            }
                         }
-                    )
 
-                    HomeSectionType.CV -> selectedSection.cv?.let { cv ->
-                        CvSectionEditor(cv, editingLang == "es", s) { newCv ->
-                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cv = newCv) }
-                        }
-                    }
+                        when (selectedSection.type) {
+                            HomeSectionType.HERO -> selectedSection.hero?.let { hero ->
+                                HeroSectionEditor(hero, s) { newHero ->
+                                    updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(hero = newHero) }
+                                }
+                            }
 
-                    HomeSectionType.CONTACT -> selectedSection.contact?.let { contact ->
-                        key(editingLang) {
-                            ContactSectionEditor(contact, editingLang == "es", s) { newContact ->
-                                updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(contact = newContact) }
+                            HomeSectionType.BENTO_GRID -> BentoGridSectionEditor(
+                                cards = selectedSection.cards,
+                                selectedCardId = selectedCardId,
+                                isBaseLang = editingLang == "es",
+                                s = s,
+                                onSelectCard = { selectedCardId = it },
+                                onChangeCards = { newCards ->
+                                    updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cards = newCards) }
+                                }
+                            )
+
+                            HomeSectionType.CV -> selectedSection.cv?.let { cv ->
+                                CvSectionEditor(cv, editingLang == "es", s) { newCv ->
+                                    updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cv = newCv) }
+                                }
+                            }
+
+                            HomeSectionType.CONTACT -> selectedSection.contact?.let { contact ->
+                                key(editingLang) {
+                                    ContactSectionEditor(contact, editingLang == "es", s) { newContact ->
+                                        updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(contact = newContact) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1216,11 +1277,206 @@ private fun LinksListEditor(
                         }
                     }
                 }
+                Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(6.px); fontSize(0.8.cssRem); cursor("pointer") } }) {
+                    Input(InputType.Checkbox, attrs = {
+                        checked(lnk.openInNewTab)
+                        onChange { e -> onChange(links.mapIndexed { i, x -> if (i == idx) x.copy(openInNewTab = e.value) else x }) }
+                    })
+                    Text(s.homeCmsOpenNewTabLabel)
+                }
+                SmallIconBtn("↑", disabled = idx == 0) {
+                    val m = links.toMutableList()
+                    val item = m.removeAt(idx)
+                    m.add(idx - 1, item)
+                    onChange(m)
+                }
+                SmallIconBtn("↓", disabled = idx == links.lastIndex) {
+                    val m = links.toMutableList()
+                    val item = m.removeAt(idx)
+                    m.add(idx + 1, item)
+                    onChange(m)
+                }
                 SmallIconBtn(s.homeCmsDeleteCard) {
                     onChange(links.filterIndexed { i, _ -> i != idx })
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChromeSidebarItem(
+    title: String,
+    visible: Boolean,
+    selected: Boolean,
+    canToggle: Boolean,
+    s: AppStrings,
+    onSelect: () -> Unit,
+    onToggle: () -> Unit
+) {
+    Div(attrs = {
+        style {
+            padding(12.px)
+            borderRadius(12.px)
+            property("background", if (selected) "var(--pill-bg)" else "var(--bg-elevated)")
+            property("border", if (selected) "1px solid var(--accent-primary)" else "1px solid var(--glass-border)")
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            gap(8.px)
+            cursor("pointer")
+        }
+        onClick { onSelect() }
+    }) {
+        Div {
+            Div(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) { Text(title) }
+            Span(attrs = {
+                style {
+                    fontSize(0.72.cssRem)
+                    property("color", if (visible) "var(--success)" else "var(--warning)")
+                }
+            }) { Text(if (visible) s.homeCmsVisibleLabel else s.homeCmsHiddenLabel) }
+        }
+        if (canToggle) {
+            SmallIconBtn(if (visible) "On" else "Off") { onToggle() }
+        }
+    }
+}
+
+@Composable
+private fun NavbarSectionEditor(
+    nav: HomeNavbarConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeNavbarConfig) -> Unit
+) {
+    Div(attrs = {
+        style {
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            flexWrap(FlexWrap.Wrap)
+            gap(12.px)
+            marginBottom(20.px)
+            paddingBottom(14.px)
+            property("border-bottom", "1px solid var(--glass-border)")
+        }
+    }) {
+        H2(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.3.cssRem) } }) {
+            Text(s.homeCmsNavbarTitle)
+        }
+        if (isBaseLang) {
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = {
+                    checked(nav.visible)
+                    onChange { onChange(nav.copy(visible = it.value)) }
+                })
+                Text(s.homeCmsVisibleLabel)
+            }
+        }
+    }
+
+    if (isBaseLang) {
+        Div(attrs = { style { display(DisplayStyle.Flex); flexWrap(FlexWrap.Wrap); gap(16.px); marginBottom(16.px) } }) {
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = { checked(nav.sticky); onChange { onChange(nav.copy(sticky = it.value)) } })
+                Text(s.homeCmsNavStickyLabel)
+            }
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = { checked(nav.showLogo); onChange { onChange(nav.copy(showLogo = it.value)) } })
+                Text(s.homeCmsNavShowLogoLabel)
+            }
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = { checked(nav.showLanguageSelector); onChange { onChange(nav.copy(showLanguageSelector = it.value)) } })
+                Text(s.homeCmsNavShowLangLabel)
+            }
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = { checked(nav.showThemeToggle); onChange { onChange(nav.copy(showThemeToggle = it.value)) } })
+                Text(s.homeCmsNavShowThemeLabel)
+            }
+        }
+    }
+
+    Field("Brand Aria Label") {
+        Input(InputType.Text, attrs = {
+            classes("input-field"); value(nav.brandAriaLabel)
+            onInput { onChange(nav.copy(brandAriaLabel = it.value)) }
+        })
+    }
+
+    LinksListEditor(nav.links, s, includeStyle = true) { newLinks ->
+        onChange(nav.copy(links = newLinks))
+    }
+}
+
+@Composable
+private fun FooterSectionEditor(
+    foot: HomeFooterConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeFooterConfig) -> Unit
+) {
+    Div(attrs = {
+        style {
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            flexWrap(FlexWrap.Wrap)
+            gap(12.px)
+            marginBottom(20.px)
+            paddingBottom(14.px)
+            property("border-bottom", "1px solid var(--glass-border)")
+        }
+    }) {
+        H2(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.3.cssRem) } }) {
+            Text(s.homeCmsFooterTitle)
+        }
+        if (isBaseLang) {
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = {
+                    checked(foot.visible)
+                    onChange { onChange(foot.copy(visible = it.value)) }
+                })
+                Text(s.homeCmsVisibleLabel)
+            }
+        }
+    }
+
+    if (isBaseLang) {
+        Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); marginBottom(16.px); cursor("pointer") } }) {
+            Input(InputType.Checkbox, attrs = { checked(foot.centered); onChange { onChange(foot.copy(centered = it.value)) } })
+            Text(s.homeCmsFooterCenteredLabel)
+        }
+    }
+
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-6") }) {
+            Field(s.homeCmsFooterBrandLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(foot.brandTitle)
+                    onInput { onChange(foot.copy(brandTitle = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-6") }) {
+            Field(s.homeCmsFooterCopyrightLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(foot.copyright)
+                    onInput { onChange(foot.copy(copyright = it.value)) }
+                })
+            }
+        }
+    }
+
+    Field(s.homeCmsFooterTaglineLabel) {
+        TextArea(attrs = {
+            classes("input-field"); attr("rows", "2"); value(foot.tagline)
+            onInput { onChange(foot.copy(tagline = it.value)) }
+        })
+    }
+
+    LinksListEditor(foot.links, s, includeStyle = false) { newLinks ->
+        onChange(foot.copy(links = newLinks))
     }
 }
 

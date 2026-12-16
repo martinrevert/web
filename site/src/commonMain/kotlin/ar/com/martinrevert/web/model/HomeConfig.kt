@@ -134,10 +134,33 @@ data class HomeSectionConfig(
 )
 
 @Serializable
+data class HomeNavbarConfig(
+    val visible: Boolean = true,
+    val sticky: Boolean = true,
+    val showLogo: Boolean = true,
+    val brandAriaLabel: String = "martinrevert.com.ar",
+    val showLanguageSelector: Boolean = true,
+    val showThemeToggle: Boolean = true,
+    val links: List<HomeLinkItem> = emptyList()
+)
+
+@Serializable
+data class HomeFooterConfig(
+    val visible: Boolean = true,
+    val brandTitle: String = "Martin Revert",
+    val tagline: String = "",
+    val copyright: String = "",
+    val centered: Boolean = false,
+    val links: List<HomeLinkItem> = emptyList()
+)
+
+@Serializable
 data class HomePageConfig(
     val version: Int = 1,
     val updatedAt: String = "",
     val isDefaultSeed: Boolean = false,
+    val navbar: HomeNavbarConfig? = null,
+    val footer: HomeFooterConfig? = null,
     val sections: List<HomeSectionConfig> = emptyList()
 )
 
@@ -187,8 +210,41 @@ data class HomeActionResponse(
 )
 
 object HomeConfigDefaults {
+    fun defaultNavbarSpanish(): HomeNavbarConfig = HomeNavbarConfig(
+        visible = true,
+        sticky = true,
+        showLogo = true,
+        brandAriaLabel = "martinrevert.com.ar",
+        showLanguageSelector = true,
+        showThemeToggle = true,
+        links = listOf(
+            HomeLinkItem("nav-home", "Inicio", "", "/", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-cv", "CV", "", "/#cv", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-blog", "Blog", "", "/blog", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-contact", "Contacto", "", "/#contacto", HomeLinkStyle.SUBTLE),
+            HomeLinkItem("nav-admin", "Admin", "", "/admin", HomeLinkStyle.SUBTLE)
+        )
+    )
+
+    fun defaultFooterSpanish(): HomeFooterConfig = HomeFooterConfig(
+        visible = true,
+        brandTitle = "Martin Revert",
+        tagline = "Construido con Kotlin Multiplatform, Kobweb y Java 25 LTS.",
+        copyright = "",
+        centered = false,
+        links = listOf(
+            HomeLinkItem("foot-li", "LinkedIn", "", "https://www.linkedin.com/in/martinrevert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-gh", "GitHub", "", "https://github.com/martinrevert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-so", "Stack Overflow", "", "https://stackoverflow.com/users/876001/martin-revert", HomeLinkStyle.SUBTLE, true),
+            HomeLinkItem("foot-llms", "llms.txt", "", "/llms.txt", HomeLinkStyle.SUBTLE, false),
+            HomeLinkItem("foot-sitemap", "Sitemap", "", "/api/sitemap", HomeLinkStyle.SUBTLE, false)
+        )
+    )
+
     fun defaultSpanish(): HomePageConfig = HomePageConfig(
         version = 1,
+        navbar = defaultNavbarSpanish(),
+        footer = defaultFooterSpanish(),
         sections = listOf(
             HomeSectionConfig(
                 id = "hero",

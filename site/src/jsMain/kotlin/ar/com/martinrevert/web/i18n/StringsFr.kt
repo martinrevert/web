@@ -197,5 +197,16 @@ val StringsFr = AppStrings(
     homeCmsTranslatingBg = "Traduction en 8 langues par IA (peut prendre 1 à 5 min)...",
     homeCmsTranslationErrorPrefix = "Erreur de traduction : ",
     homeCmsPublishOnly = "Publier (sans traduire)",
-    homeCmsPublishedOnlyMsg = "Accueil publié sans retraduire (mise en page synchronisée dans toutes les langues)."
+    homeCmsPublishedOnlyMsg = "Accueil publié sans retraduire (mise en page synchronisée dans toutes les langues).",
+    homeCmsNavbarTitle = "Barre de navigation (Navbar)",
+    homeCmsFooterTitle = "Pied de page (Footer)",
+    homeCmsNavStickyLabel = "Fixe au défilement (Sticky)",
+    homeCmsNavShowLogoLabel = "Afficher le logo horizontal",
+    homeCmsNavShowLangLabel = "Afficher le sélecteur de langue",
+    homeCmsNavShowThemeLabel = "Afficher le bouton Jour/Nuit",
+    homeCmsFooterCenteredLabel = "Mise en page centrée (colonne)",
+    homeCmsFooterBrandLabel = "Titre de marque",
+    homeCmsFooterTaglineLabel = "Slogan / Description",
+    homeCmsFooterCopyrightLabel = "Copyright (optionnel)",
+    homeCmsOpenNewTabLabel = "Nouvel onglet"
 )

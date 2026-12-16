@@ -290,5 +290,16 @@ data class AppStrings(
     val homeCmsTranslatingBg: String,
     val homeCmsTranslationErrorPrefix: String,
     val homeCmsPublishOnly: String,
-    val homeCmsPublishedOnlyMsg: String
+    val homeCmsPublishedOnlyMsg: String,
+    val homeCmsNavbarTitle: String,
+    val homeCmsFooterTitle: String,
+    val homeCmsNavStickyLabel: String,
+    val homeCmsNavShowLogoLabel: String,
+    val homeCmsNavShowLangLabel: String,
+    val homeCmsNavShowThemeLabel: String,
+    val homeCmsFooterCenteredLabel: String,
+    val homeCmsFooterBrandLabel: String,
+    val homeCmsFooterTaglineLabel: String,
+    val homeCmsFooterCopyrightLabel: String,
+    val homeCmsOpenNewTabLabel: String
 )

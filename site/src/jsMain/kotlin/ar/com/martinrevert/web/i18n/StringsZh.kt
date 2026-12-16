@@ -197,5 +197,16 @@ val StringsZh = AppStrings(
     homeCmsTranslatingBg = "正在使用 AI 翻译为 8 种语言（可能需要 1–5 分钟）...",
     homeCmsTranslationErrorPrefix = "翻译错误：",
     homeCmsPublishOnly = "直接发布（不翻译）",
-    homeCmsPublishedOnlyMsg = "首页已直接发布（布局已同步至所有语言）。"
+    homeCmsPublishedOnlyMsg = "首页已直接发布（布局已同步至所有语言）。",
+    homeCmsNavbarTitle = "导航栏 (Navbar)",
+    homeCmsFooterTitle = "页脚 (Footer)",
+    homeCmsNavStickyLabel = "滚动时置顶 (Sticky)",
+    homeCmsNavShowLogoLabel = "显示横向 Logo",
+    homeCmsNavShowLangLabel = "显示语言选择器",
+    homeCmsNavShowThemeLabel = "显示日/夜切换按钮",
+    homeCmsFooterCenteredLabel = "居中布局（单列）",
+    homeCmsFooterBrandLabel = "品牌标题",
+    homeCmsFooterTaglineLabel = "标语 / 描述",
+    homeCmsFooterCopyrightLabel = "版权信息（可选）",
+    homeCmsOpenNewTabLabel = "新标签页打开"
 )

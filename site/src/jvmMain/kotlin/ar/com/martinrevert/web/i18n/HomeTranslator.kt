@@ -264,6 +264,18 @@ object HomeTranslator {
             }
         }
 
+        config.navbar?.let { nav ->
+            addIfNotBlank("navbar.brandAriaLabel", nav.brandAriaLabel)
+            addLinks("navbar", nav.links)
+        }
+
+        config.footer?.let { foot ->
+            addIfNotBlank("footer.brandTitle", foot.brandTitle)
+            addIfNotBlank("footer.tagline", foot.tagline)
+            addIfNotBlank("footer.copyright", foot.copyright)
+            addLinks("footer", foot.links)
+        }
+
         config.sections.forEachIndexed { sIdx, sec ->
             val sp = "sec.${stableKey(sec.id, sIdx)}"
             addIfNotBlank("$sp.title", sec.title)
@@ -346,6 +358,20 @@ object HomeTranslator {
             }
 
         return base.copy(
+            navbar = base.navbar?.let { nav ->
+                nav.copy(
+                    brandAriaLabel = t("navbar.brandAriaLabel", nav.brandAriaLabel),
+                    links = translateLinks("navbar", nav.links)
+                )
+            },
+            footer = base.footer?.let { foot ->
+                foot.copy(
+                    brandTitle = t("footer.brandTitle", foot.brandTitle),
+                    tagline = t("footer.tagline", foot.tagline),
+                    copyright = t("footer.copyright", foot.copyright),
+                    links = translateLinks("footer", foot.links)
+                )
+            },
             sections = base.sections.mapIndexed { sIdx, sec ->
                 val sp = "sec.${stableKey(sec.id, sIdx)}"
                 sec.copy(

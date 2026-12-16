@@ -36,7 +36,7 @@ fun HomePage() {
         postsLoading = false
     }
 
-    PageLayout {
+    PageLayout(homeConfigOverride = homeConfig) {
         HomeRenderer(
             config = homeConfig,
             recentPosts = recentPosts,
