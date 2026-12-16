@@ -87,7 +87,7 @@ class HomeApiTest {
 
         // publish (with stub translation server to test DONE status + DB persistence)
         val (trServer, trUrl) = TestSupport.startStubServer("/tr-home") {
-            200 to """{"ok":true,"translations":{"en":{"sec.0.hero.titleGradient":"with product vision."}}}"""
+            200 to """{"ok":true,"translations":{"en":{"sec.hero.hero.titleGradient":"with product vision."}}}"""
         }
         try {
             HomeTranslator.homeWebhookUrlProvider = { trUrl }
@@ -102,6 +102,15 @@ class HomeApiTest {
             val pubState = pubRes.state!!
             assertEquals("DONE", pubState.translationJob.status)
             assertEquals(2, pubState.translationJob.translatedCount)
+
+            // publish_only publishes without calling translator and preserves existing translations
+            val pubOnlyCtx = TestSupport.apiContext(
+                HttpMethod.PUT,
+                bodyText = json.encodeToString(HomeActionRequest(action = "publish_only", config = base, note = "NoTr"))
+            )
+            home(pubOnlyCtx)
+            assertEquals(200, pubOnlyCtx.res.status)
+            assertTrue(json.decodeFromString<HomeActionResponse>(pubOnlyCtx.res.body!!.text()).ok)
 
             val archiveId = pubState.history.first { it.status == "ARCHIVE" }.id
             val rbCtx = TestSupport.apiContext(

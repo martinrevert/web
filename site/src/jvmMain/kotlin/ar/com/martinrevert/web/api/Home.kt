@@ -37,30 +37,53 @@ internal object HomeTranslationManager {
         currentStatus = HomeTranslationJobStatus()
     }
 
-    fun start(configId: Long, base: HomePageConfig) {
+    fun startDelta(
+        configId: Long,
+        previousBase: HomePageConfig?,
+        newBase: HomePageConfig,
+        existingTranslations: Map<String, HomePageConfig>
+    ) {
+        val deltaPreview = HomeTranslator.computeDeltaTexts(previousBase, newBase, existingTranslations)
+        if (deltaPreview.isEmpty()) {
+            val synced = HomeTranslator.syncLayoutPreservingTexts(newBase, existingTranslations)
+            if (synced.isNotEmpty()) {
+                HomeDatabase.saveTranslationsForConfigId(configId, synced)
+            }
+            currentStatus = HomeTranslationJobStatus(
+                status = "DONE",
+                message = "No text changes; layout synced (${synced.size + 1}/8)",
+                translatedCount = synced.size + 1,
+                updatedAt = Instant.now().toString()
+            )
+            return
+        }
+
         currentStatus = HomeTranslationJobStatus(
             status = "RUNNING",
-            message = "Translating Home CMS into 8 languages...",
-            translatedCount = 1,
+            message = "Translating ${deltaPreview.size} modified field(s) into 8 languages...",
+            translatedCount = existingTranslations.size + 1,
             updatedAt = Instant.now().toString()
         )
 
         val task = Runnable {
             try {
-                val (translated, warnings) = HomeTranslator.translate(base)
-                if (translated.isNotEmpty()) {
-                    HomeDatabase.saveTranslationsForConfigId(configId, translated)
+                val res = HomeTranslator.translateDelta(previousBase, newBase, existingTranslations)
+                if (res.translations.isNotEmpty() && res.warnings.isEmpty()) {
+                    HomeDatabase.saveTranslationsForConfigId(configId, res.translations)
                     currentStatus = HomeTranslationJobStatus(
                         status = "DONE",
-                        message = if (warnings.isEmpty()) "Translated (${translated.size + 1}/8)" else warnings.joinToString("; "),
-                        translatedCount = translated.size + 1,
+                        message = "Translated ${res.sentFieldCount} field(s) (${res.translations.size + 1}/8)",
+                        translatedCount = res.translations.size + 1,
                         updatedAt = Instant.now().toString()
                     )
                 } else {
+                    if (res.translations.isNotEmpty()) {
+                        HomeDatabase.saveTranslationsForConfigId(configId, res.translations)
+                    }
                     currentStatus = HomeTranslationJobStatus(
                         status = "ERROR",
-                        message = warnings.joinToString("; ").ifBlank { "No translations returned by n8n" },
-                        translatedCount = 1,
+                        message = res.warnings.joinToString("; ").ifBlank { "No translations returned by n8n" },
+                        translatedCount = res.translations.size + 1,
                         updatedAt = Instant.now().toString()
                     )
                 }
@@ -130,13 +153,28 @@ suspend fun home(ctx: ApiContext) {
                         )
                     }
 
-                    "publish" -> {
+                    "publish_only" -> {
                         val currentAdmin = HomeDatabase.getAdminState()
                         val base = req.config ?: currentAdmin.draft
-                        HomeDatabase.publish(base, currentAdmin.draftTranslations, req.note)
+                        val existingTranslations = HomeDatabase.getPublishedTranslations() + currentAdmin.draftTranslations
+                        val synced = HomeTranslator.syncLayoutPreservingTexts(base, existingTranslations)
+                        val state = HomeDatabase.publish(base, synced, req.note).withJob()
+                        ctx.res.body = bodyOf(
+                            homeJson.encodeToString(HomeActionResponse(true, "Published without translation", state)),
+                            "application/json"
+                        )
+                    }
+
+                    "publish" -> {
+                        val currentAdmin = HomeDatabase.getAdminState()
+                        val previousPublished = currentAdmin.published
+                        val existingTranslations = HomeDatabase.getPublishedTranslations() + currentAdmin.draftTranslations
+                        val base = req.config ?: currentAdmin.draft
+                        val syncedInitial = HomeTranslator.syncLayoutPreservingTexts(base, existingTranslations)
+                        HomeDatabase.publish(base, syncedInitial, req.note)
                         val pubId = HomeDatabase.getLatestConfigId("PUBLISHED")
                         if (pubId != null) {
-                            HomeTranslationManager.start(pubId, base)
+                            HomeTranslationManager.startDelta(pubId, previousPublished, base, existingTranslations)
                         }
                         val state = HomeDatabase.getAdminState().withJob()
                         ctx.res.body = bodyOf(
@@ -147,11 +185,13 @@ suspend fun home(ctx: ApiContext) {
 
                     "retranslate" -> {
                         val currentAdmin = HomeDatabase.getAdminState()
+                        val previousPublished = currentAdmin.published
+                        val existingTranslations = HomeDatabase.getPublishedTranslations() + currentAdmin.draftTranslations
                         val base = req.config ?: currentAdmin.draft
                         HomeDatabase.saveDraft(base, req.note)
                         val draftId = HomeDatabase.getLatestConfigId("DRAFT")
                         if (draftId != null) {
-                            HomeTranslationManager.start(draftId, base)
+                            HomeTranslationManager.startDelta(draftId, previousPublished, base, existingTranslations)
                         }
                         val state = HomeDatabase.getAdminState().withJob()
                         ctx.res.body = bodyOf(

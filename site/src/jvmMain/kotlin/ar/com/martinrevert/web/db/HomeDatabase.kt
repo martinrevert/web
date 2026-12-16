@@ -112,6 +112,13 @@ object HomeDatabase {
         }
     }
 
+    fun getPublishedTranslations(): Map<String, HomePageConfig> {
+        return BlogDatabase.activeDataSource.connection.use { conn ->
+            val pub = findLatestByStatus(conn, "PUBLISHED") ?: return@use emptyMap()
+            loadTranslations(conn, pub.id)
+        }
+    }
+
     fun saveTranslationsForConfigId(configId: Long, translations: Map<String, HomePageConfig>) {
         if (translations.isEmpty() || configId <= 0L) return
         BlogDatabase.activeDataSource.connection.use { conn ->

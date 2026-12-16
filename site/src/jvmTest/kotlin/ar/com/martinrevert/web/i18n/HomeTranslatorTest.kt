@@ -83,8 +83,8 @@ class HomeTranslatorTest {
                 {
                   "ok": true,
                   "translations": {
-                    "en": { "sec.0.hero.titleGradient": "with product vision." },
-                    "de": { "sec.0.hero.titleGradient": "mit Produktvision." }
+                    "en": { "sec.hero.hero.titleGradient": "with product vision." },
+                    "de": { "sec.hero.hero.titleGradient": "mit Produktvision." }
                   }
                 }
             """.trimIndent()
@@ -168,7 +168,61 @@ class HomeTranslatorTest {
 
         // applyTranslations with blank translation values falls back to base
         val base = HomeConfigDefaults.defaultSpanish()
-        val blankApplied = HomeTranslator.applyTranslations(base, mapOf("sec.0.title" to "   "))
+        val blankApplied = HomeTranslator.applyTranslations(base, mapOf("sec.hero.title" to "   "))
         assertEquals("Hero", blankApplied.sections.first().title)
+    }
+
+    @Test
+    fun deltaTranslationSendsOnlyModifiedFieldsAndSyncsLayoutWithoutCalls() {
+        val base = HomeConfigDefaults.defaultSpanish()
+        val existing7 = HomeTranslator.TARGET_LANGS.associateWith { lang ->
+            HomeTranslator.applyTranslations(
+                base,
+                mapOf(
+                    "sec.hero.hero.titleGradient" to "gradient-$lang",
+                    "sec.hero.hero.subtitle" to "subtitle-$lang"
+                )
+            )
+        }
+
+        // 1. Reorder cards + change colSpan -> 0 text changes, 0 webhook calls
+        val layoutOnly = base.copy(
+            sections = base.sections.map { sec ->
+                if (sec.type == HomeSectionType.BENTO_GRID) {
+                    sec.copy(cards = sec.cards.reversed().mapIndexed { i, c -> c.copy(order = i, colSpan = 6) })
+                } else sec
+            }
+        )
+        assertTrue(HomeTranslator.computeDeltaTexts(base, layoutOnly, existing7).isEmpty())
+        val noCallRes = HomeTranslator.translateDelta(base, layoutOnly, existing7)
+        assertEquals(0, noCallRes.sentFieldCount)
+        assertEquals("gradient-en", noCallRes.translations["en"]?.sections?.first()?.hero?.titleGradient)
+        assertEquals(6, noCallRes.translations["en"]?.sections?.get(1)?.cards?.first()?.colSpan)
+
+        // 2. Modify only 1 text field -> only that 1 field is sent to webhook
+        val modified = layoutOnly.copy(
+            sections = layoutOnly.sections.map { sec ->
+                if (sec.type == HomeSectionType.HERO) {
+                    sec.copy(hero = sec.hero?.copy(subtitle = "Nuevo subtítulo"))
+                } else sec
+            }
+        )
+        var capturedBody = ""
+        val (server, url) = TestSupport.startStubServer("/delta") { body ->
+            capturedBody = body
+            200 to """{"ok":true,"translations":{"en":{"sec.hero.hero.subtitle":"New subtitle"}}}"""
+        }
+        try {
+            HomeTranslator.homeWebhookUrlProvider = { url }
+            val deltaRes = HomeTranslator.translateDelta(base, modified, existing7)
+            assertEquals(1, deltaRes.sentFieldCount)
+            assertTrue(capturedBody.contains("Nuevo subtítulo"))
+            assertTrue(!capturedBody.contains("Ingeniería pragmática"))
+            // New subtitle translated, existing gradient preserved!
+            assertEquals("New subtitle", deltaRes.translations["en"]?.sections?.first()?.hero?.subtitle)
+            assertEquals("gradient-en", deltaRes.translations["en"]?.sections?.first()?.hero?.titleGradient)
+        } finally {
+            server.stop(0)
+        }
     }
 }

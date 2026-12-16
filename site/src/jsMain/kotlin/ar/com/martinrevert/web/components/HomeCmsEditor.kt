@@ -110,9 +110,11 @@ fun HomeCmsEditor(
                 )
             }.onSuccess { res ->
                 res.state?.let { applyState(it) }
-                val jobRunning = res.state?.translationJob?.status == "RUNNING"
-                if (jobRunning) {
-                    onStatus(s.homeCmsTranslatingBg, false)
+                val job = res.state?.translationJob
+                if (job?.status == "RUNNING") {
+                    onStatus(job.message.ifBlank { s.homeCmsTranslatingBg }, false)
+                } else if (job?.status == "DONE" && (action == "publish" || action == "retranslate")) {
+                    onStatus("$successMsg (${job.message})", false)
                 } else {
                     val warn = if (res.warnings.isNotEmpty()) " (${res.warnings.joinToString("; ")})" else ""
                     onStatus("$successMsg$warn", false)
@@ -186,6 +188,16 @@ fun HomeCmsEditor(
                 }
 
                 Button(attrs = {
+                    classes("btn-secondary")
+                    attr("type", "button")
+                    if (anyBusy) attr("disabled", "true")
+                    onClick { runAction("publish_only", s.homeCmsPublishedOnlyMsg, config = draftConfig) }
+                }) {
+                    if (busyAction == "publish_only") Span(attrs = { classes("btn-spinner") })
+                    Text(if (busyAction == "publish_only") s.homeCmsProcessing else s.homeCmsPublishOnly)
+                }
+
+                Button(attrs = {
                     classes("btn-primary")
                     attr("type", "button")
                     if (anyBusy) attr("disabled", "true")
@@ -232,7 +244,7 @@ fun HomeCmsEditor(
         }) {
             Span(attrs = { classes("btn-spinner") })
             Span(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) {
-                Text(s.homeCmsTranslatingBg)
+                Text(translationJob.message.ifBlank { s.homeCmsTranslatingBg })
             }
         }
     }

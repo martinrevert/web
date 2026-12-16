@@ -288,5 +288,7 @@ data class AppStrings(
     val homeCmsResetMsg: String,
     val homeCmsProcessing: String,
     val homeCmsTranslatingBg: String,
-    val homeCmsTranslationErrorPrefix: String
+    val homeCmsTranslationErrorPrefix: String,
+    val homeCmsPublishOnly: String,
+    val homeCmsPublishedOnlyMsg: String
 )

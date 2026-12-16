@@ -195,5 +195,7 @@ val StringsDe = AppStrings(
     homeCmsResetMsg = "Entwurf auf Standardwerte zurückgesetzt.",
     homeCmsProcessing = "Wird verarbeitet...",
     homeCmsTranslatingBg = "Übersetzung in 8 Sprachen mit KI läuft (kann 1–5 Min. dauern)...",
-    homeCmsTranslationErrorPrefix = "Übersetzungsfehler: "
+    homeCmsTranslationErrorPrefix = "Übersetzungsfehler: ",
+    homeCmsPublishOnly = "Veröffentlichen (ohne Übersetzung)",
+    homeCmsPublishedOnlyMsg = "Startseite ohne Neuübersetzung veröffentlicht (Layout in allen Sprachen synchronisiert)."
 )

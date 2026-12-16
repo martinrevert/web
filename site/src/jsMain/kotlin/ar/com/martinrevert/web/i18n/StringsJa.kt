@@ -195,5 +195,7 @@ val StringsJa = AppStrings(
     homeCmsResetMsg = "下書きをデフォルトに戻しました。",
     homeCmsProcessing = "処理中...",
     homeCmsTranslatingBg = "AIで8言語に翻訳中（1〜5分かかる場合があります）...",
-    homeCmsTranslationErrorPrefix = "翻訳エラー: "
+    homeCmsTranslationErrorPrefix = "翻訳エラー: ",
+    homeCmsPublishOnly = "公開（翻訳なし）",
+    homeCmsPublishedOnlyMsg = "翻訳なしでホームを公開しました（全言語のレイアウトを同期）。"
 )
