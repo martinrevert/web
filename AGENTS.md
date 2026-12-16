@@ -54,6 +54,8 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
 8. **Cargar Google Fonts con `display=optional` y `media="print"` → `onload="this.media='all'"` en `gtm.js`:** evita bloqueo de render y garantiza `CLS = 0.000` en 4G móvil (con `display=swap`, el cambio tardío de `Space Grotesk` dispara `CLS > 0.20`).
 9. **Usar JaCoCo (`0.8.14`) para cobertura JVM y mantener los gates bloqueantes:** ejecutar `./gradlew :site:jvmTest :site:jvmTestCoverageReport :site:jvmTestCoverageVerification :site:jsTest` antes de pushear (no usar Kover `0.9.1`, incompatible con Kotlin `2.4.10`).
 10. **Verificar URLs externas y manifiestos SEO/ARD antes de commitear:** comprobar que los perfiles externos resuelvan al perfil real vía HTTP/API (ej. Stack Overflow `876001/martin-revert`), que `robots.txt` no tenga directivas no estándar (`Agentmap:`) y que `ard.json` / `ai-catalog.json` incluyan `text/markdown; profile="urn:air:agent-skills"` para `llms.txt`.
+11. **Renderizar SVG de marca inline en Compose HTML cuando deba adaptarse al tema Día/Noche:** usar `TagElement` con `document.createElementNS("http://www.w3.org/2000/svg", ...)` y `currentColor` / `var(--accent-primary)` (como `HorizontalBrandLogo()` en `Layout.kt`). Los `.svg` en `site/src/jsMain/resources/public/` se sirven en `/`, y Kobweb ya inyecta `/favicon.ico` automáticamente (el favicon vectorial adicional `/logo.svg` se declara en `site/build.gradle.kts`).
+12. **Verificar purga de caché en Cloudflare tras el deploy:** el token de Cloudflare requiere el permiso `Zone → Cache Purge → Purge`; luego confirmar por HTTP que `/favicon.ico`, `/web.js` o `/styles.css` devuelvan `CF-Cache-Status: MISS` y el tamaño actualizado en bytes.
 
 ### ❌ QUÉ NO HACER
 1. **NO usar `.kobweb/server/start.sh` en el `Dockerfile`:** mantener `ENTRYPOINT ["java", ..., "-jar", ".kobweb/server/server.jar"]` para compatibilidad con Alpine Linux.
@@ -61,6 +63,7 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
 3. **NO exponer n8n ni MariaDB a internet:** el acceso del sitio debe ser siempre interno vía `/api/*`.
 4. **NO hardcodear secretos, IPs privadas ni credenciales en el código o `docker-compose.yml`:** inyectar siempre vía variables de entorno del Stack de Portainer (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `N8N_CHAT_WEBHOOK_URL`, `N8N_TRANSLATE_WEBHOOK_URL`).
 5. **NO inventar historial laboral/educación en `CvData.kt`** sin datos reales del usuario.
+6. **NO usar `<img src="...svg">` para logos con colores oscuros fijos (ej. `#0F172A`) sobre el tema oscuro ni `document.createElement` para nodos SVG:** `<img>` aísla el SVG e impide heredar `currentColor`/CSS variables, y `createElement` sin namespace SVG genera `HTMLUnknownElement` que no se renderiza.
 
 ---
 
