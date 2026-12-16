@@ -192,5 +192,8 @@ val StringsFr = AppStrings(
     homeCmsTranslatedMsg = "Brouillon traduit.",
     homeCmsTranslationSavedMsg = "Traduction enregistrée.",
     homeCmsRollbackMsg = "Version restaurée dans le brouillon.",
-    homeCmsResetMsg = "Brouillon réinitialisé par défaut."
+    homeCmsResetMsg = "Brouillon réinitialisé par défaut.",
+    homeCmsProcessing = "Traitement en cours...",
+    homeCmsTranslatingBg = "Traduction en 8 langues par IA (peut prendre 1 à 5 min)...",
+    homeCmsTranslationErrorPrefix = "Erreur de traduction : "
 )

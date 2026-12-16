@@ -28,6 +28,8 @@ class HomeApiTest {
         BlogDatabase.dataSourceOverride = TestSupport.createH2DataSource()
         HomeTranslator.homeWebhookUrlProvider = { null }
         HomeTranslator.fallbackBlogWebhookUrlProvider = { null }
+        HomeTranslationManager.runAsync = false
+        HomeTranslationManager.resetForTest()
     }
 
     @AfterTest
@@ -35,6 +37,8 @@ class HomeApiTest {
         BlogDatabase.dataSourceOverride = null
         HomeTranslator.homeWebhookUrlProvider = { System.getenv("N8N_HOME_TRANSLATE_WEBHOOK_URL") }
         HomeTranslator.fallbackBlogWebhookUrlProvider = { System.getenv("N8N_TRANSLATE_WEBHOOK_URL") }
+        HomeTranslationManager.runAsync = true
+        HomeTranslationManager.resetForTest()
     }
 
     @Test
@@ -81,23 +85,35 @@ class HomeApiTest {
         home(retrCtx)
         assertEquals(200, retrCtx.res.status)
 
-        // publish
-        val pubCtx = TestSupport.apiContext(
-            HttpMethod.PUT,
-            bodyText = json.encodeToString(HomeActionRequest(action = "publish", config = base, note = "Pub"))
-        )
-        home(pubCtx)
-        assertEquals(200, pubCtx.res.status)
-        val pubRes = json.decodeFromString<HomeActionResponse>(pubCtx.res.body!!.text())
-        assertTrue(pubRes.ok)
+        // publish (with stub translation server to test DONE status + DB persistence)
+        val (trServer, trUrl) = TestSupport.startStubServer("/tr-home") {
+            200 to """{"ok":true,"translations":{"en":{"sec.0.hero.titleGradient":"with product vision."}}}"""
+        }
+        try {
+            HomeTranslator.homeWebhookUrlProvider = { trUrl }
+            val pubCtx = TestSupport.apiContext(
+                HttpMethod.PUT,
+                bodyText = json.encodeToString(HomeActionRequest(action = "publish", config = base, note = "Pub"))
+            )
+            home(pubCtx)
+            assertEquals(200, pubCtx.res.status)
+            val pubRes = json.decodeFromString<HomeActionResponse>(pubCtx.res.body!!.text())
+            assertTrue(pubRes.ok)
+            val pubState = pubRes.state!!
+            assertEquals("DONE", pubState.translationJob.status)
+            assertEquals(2, pubState.translationJob.translatedCount)
 
-        val archiveId = pubRes.state!!.history.first { it.status == "ARCHIVE" }.id
-        val rbCtx = TestSupport.apiContext(
-            HttpMethod.PUT,
-            bodyText = json.encodeToString(HomeActionRequest(action = "rollback", historyId = archiveId))
-        )
-        home(rbCtx)
-        assertEquals(200, rbCtx.res.status)
+            val archiveId = pubState.history.first { it.status == "ARCHIVE" }.id
+            val rbCtx = TestSupport.apiContext(
+                HttpMethod.PUT,
+                bodyText = json.encodeToString(HomeActionRequest(action = "rollback", historyId = archiveId))
+            )
+            home(rbCtx)
+            assertEquals(200, rbCtx.res.status)
+        } finally {
+            trServer.stop(0)
+            HomeTranslator.homeWebhookUrlProvider = { null }
+        }
 
         val resetCtx = TestSupport.apiContext(
             HttpMethod.PUT,

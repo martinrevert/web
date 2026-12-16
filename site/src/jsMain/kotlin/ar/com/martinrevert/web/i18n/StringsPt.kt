@@ -192,5 +192,8 @@ val StringsPt = AppStrings(
     homeCmsTranslatedMsg = "Rascunho traduzido.",
     homeCmsTranslationSavedMsg = "Tradução salva.",
     homeCmsRollbackMsg = "Versão restaurada no rascunho.",
-    homeCmsResetMsg = "Rascunho restaurado para o padrão."
+    homeCmsResetMsg = "Rascunho restaurado para o padrão.",
+    homeCmsProcessing = "Processando...",
+    homeCmsTranslatingBg = "Traduzindo para 8 idiomas com IA (pode levar 1–5 min)...",
+    homeCmsTranslationErrorPrefix = "Erro na tradução: "
 )

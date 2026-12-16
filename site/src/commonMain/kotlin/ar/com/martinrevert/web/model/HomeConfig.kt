@@ -152,12 +152,21 @@ data class HomeHistorySummary(
 )
 
 @Serializable
+data class HomeTranslationJobStatus(
+    val status: String = "IDLE",
+    val message: String = "",
+    val translatedCount: Int = 0,
+    val updatedAt: String = ""
+)
+
+@Serializable
 data class HomeAdminStateResponse(
     val draft: HomePageConfig,
     val published: HomePageConfig? = null,
     val draftTranslations: Map<String, HomePageConfig> = emptyMap(),
     val publishedLangs: List<String> = emptyList(),
-    val history: List<HomeHistorySummary> = emptyList()
+    val history: List<HomeHistorySummary> = emptyList(),
+    val translationJob: HomeTranslationJobStatus = HomeTranslationJobStatus()
 )
 
 @Serializable

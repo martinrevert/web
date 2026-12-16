@@ -192,5 +192,8 @@ val StringsEn = AppStrings(
     homeCmsTranslatedMsg = "Draft translated.",
     homeCmsTranslationSavedMsg = "Translation saved.",
     homeCmsRollbackMsg = "Version restored to draft.",
-    homeCmsResetMsg = "Draft reset to defaults."
+    homeCmsResetMsg = "Draft reset to defaults.",
+    homeCmsProcessing = "Processing...",
+    homeCmsTranslatingBg = "Translating into 8 languages with AI (may take 1–5 min)...",
+    homeCmsTranslationErrorPrefix = "Translation error: "
 )

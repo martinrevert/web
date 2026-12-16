@@ -106,6 +106,19 @@ object HomeDatabase {
         }
     }
 
+    fun getLatestConfigId(status: String): Long? {
+        return BlogDatabase.activeDataSource.connection.use { conn ->
+            findLatestByStatus(conn, status)?.id
+        }
+    }
+
+    fun saveTranslationsForConfigId(configId: Long, translations: Map<String, HomePageConfig>) {
+        if (translations.isEmpty() || configId <= 0L) return
+        BlogDatabase.activeDataSource.connection.use { conn ->
+            upsertTranslations(conn, configId, translations)
+        }
+    }
+
     fun saveDraftSingleTranslation(lang: String, config: HomePageConfig): HomeAdminStateResponse {
         val norm = PostTranslator.normalizeLang(lang)
         return BlogDatabase.activeDataSource.connection.use { conn ->

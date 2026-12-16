@@ -79,7 +79,7 @@ object HomeTranslator {
         val result = runCatching {
             val req = HttpRequest.newBuilder()
                 .uri(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(120))
+                .timeout(Duration.ofSeconds(420))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(HomeTranslatePayload(texts = texts))))
@@ -112,9 +112,9 @@ object HomeTranslator {
         val bundleHtml = buildString {
             keys.forEachIndexed { idx, key ->
                 val value = texts[key].orEmpty()
-                append("<div data-idx=\"").append(idx).append("\">[K").append(idx).append("] ")
+                append("<p>[").append(idx).append("] ")
                 append(value)
-                append("</div>\n")
+                append("</p>\n")
             }
         }
 
@@ -129,7 +129,7 @@ object HomeTranslator {
         val result = runCatching {
             val req = HttpRequest.newBuilder()
                 .uri(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(120))
+                .timeout(Duration.ofSeconds(420))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(payload)))
@@ -158,18 +158,18 @@ object HomeTranslator {
 
     internal fun parseBundleHtml(html: String, keys: List<String>): Map<String, String> {
         val out = mutableMapOf<String, String>()
-        val divRegex = Regex("""<div[^>]*>\s*\[K(\d+)]\s*(.*?)</div>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        divRegex.findAll(html).forEach { match ->
+        val tagRegex = Regex("""<(?:p|div)[^>]*>\s*\[K?(\d+)]\s*(.*?)</(?:p|div)>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        tagRegex.findAll(html).forEach { match ->
             val idx = match.groupValues[1].toIntOrNull() ?: return@forEach
             val key = keys.getOrNull(idx) ?: return@forEach
             val value = match.groupValues[2].trim()
             if (value.isNotBlank()) out[key] = value
         }
-        if (out.isEmpty()) {
-            val lineRegex = Regex("""\[K(\d+)]\s*(.+)""")
-            lineRegex.findAll(html).forEach { match ->
-                val idx = match.groupValues[1].toIntOrNull() ?: return@forEach
-                val key = keys.getOrNull(idx) ?: return@forEach
+        val lineRegex = Regex("""\[K?(\d+)]\s*(.+)""")
+        lineRegex.findAll(html).forEach { match ->
+            val idx = match.groupValues[1].toIntOrNull() ?: return@forEach
+            val key = keys.getOrNull(idx) ?: return@forEach
+            if (!out.containsKey(key)) {
                 val value = match.groupValues[2].replace(Regex("<[^>]+>"), "").trim()
                 if (value.isNotBlank()) out[key] = value
             }

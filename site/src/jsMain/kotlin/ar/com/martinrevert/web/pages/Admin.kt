@@ -31,6 +31,8 @@ fun AdminPage() {
     var loadingComments by remember { mutableStateOf(true) }
     var commentFilter by remember { mutableStateOf("all") }
     var saving by remember { mutableStateOf(false) }
+    var busyPostAction by remember { mutableStateOf<String?>(null) }
+    var busyCommentKey by remember { mutableStateOf<String?>(null) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf("home") }
@@ -430,10 +432,12 @@ fun AdminPage() {
                                     Button(attrs = {
                                         classes("btn-secondary")
                                         attr("type", "button")
+                                        if (saving) attr("disabled", "true")
                                         onClick {
                                             val targetId = editingId ?: return@onClick
                                             if (saving) return@onClick
                                             saving = true
+                                            busyPostAction = "retranslate"
                                             scope.launch {
                                                 runCatching { BlogClient.retranslatePost(targetId) }
                                                     .onSuccess { updated ->
@@ -446,16 +450,24 @@ fun AdminPage() {
                                                         statusMsg = "Error: ${it.message}"
                                                     }
                                                 saving = false
+                                                busyPostAction = null
                                             }
                                         }
-                                    }) { Text(s.adminRetranslateBtn) }
+                                    }) {
+                                        if (busyPostAction == "retranslate") Span(attrs = { classes("btn-spinner") })
+                                        Text(if (busyPostAction == "retranslate") s.homeCmsProcessing else s.adminRetranslateBtn)
+                                    }
 
                                     Button(attrs = {
                                         classes("btn-danger")
                                         attr("type", "button")
+                                        if (saving) attr("disabled", "true")
                                         onClick {
                                             val targetId = editingId ?: return@onClick
+                                            if (saving) return@onClick
                                             if (window.confirm(s.adminDeleteConfirm)) {
+                                                saving = true
+                                                busyPostAction = "delete"
                                                 scope.launch {
                                                     runCatching { BlogClient.deletePost(targetId) }
                                                         .onSuccess {
@@ -468,15 +480,21 @@ fun AdminPage() {
                                                             isError = true
                                                             statusMsg = "Error: ${it.message}"
                                                         }
+                                                    saving = false
+                                                    busyPostAction = null
                                                 }
                                             }
                                         }
-                                    }) { Text(s.adminDeleteBtn) }
+                                    }) {
+                                        if (busyPostAction == "delete") Span(attrs = { classes("btn-spinner") })
+                                        Text(if (busyPostAction == "delete") s.homeCmsProcessing else s.adminDeleteBtn)
+                                    }
                                 }
 
                                 Button(attrs = {
                                     classes("btn-primary")
                                     attr("type", "button")
+                                    if (saving) attr("disabled", "true")
                                     onClick {
                                         if (saving) return@onClick
                                         val currentHtml = (quillInstance?.root?.innerHTML as? String) ?: contentHtml
@@ -486,6 +504,7 @@ fun AdminPage() {
                                             return@onClick
                                         }
                                         saving = true
+                                        busyPostAction = "save"
                                         statusMsg = null
                                         scope.launch {
                                             val req = BlogPostRequest(
@@ -516,10 +535,12 @@ fun AdminPage() {
                                                 statusMsg = "Error: ${it.message}"
                                             }
                                             saving = false
+                                            busyPostAction = null
                                         }
                                     }
                                 }) {
-                                    Text(if (saving) s.adminSavingBtn else if (editingId == null) s.adminPublishBtn else s.adminSaveBtn)
+                                    if (busyPostAction == "save") Span(attrs = { classes("btn-spinner") })
+                                    Text(if (busyPostAction == "save") s.adminSavingBtn else if (editingId == null) s.adminPublishBtn else s.adminSaveBtn)
                                 }
                             }
                         }
@@ -530,8 +551,12 @@ fun AdminPage() {
                     comments = comments,
                     loading = loadingComments,
                     filter = commentFilter,
+                    busyCommentKey = busyCommentKey,
                     onFilterChange = { commentFilter = it },
                     onToggleVisibility = { c ->
+                        val key = "vis_${c.id}"
+                        if (busyCommentKey != null) return@AdminCommentsSection
+                        busyCommentKey = key
                         scope.launch {
                             runCatching { BlogClient.updateCommentVisibility(c.id, !c.visible) }
                                 .onSuccess { updated ->
@@ -543,9 +568,13 @@ fun AdminPage() {
                                     isError = true
                                     statusMsg = err.message
                                 }
+                            busyCommentKey = null
                         }
                     },
                     onDelete = { c ->
+                        val key = "del_${c.id}"
+                        if (busyCommentKey != null) return@AdminCommentsSection
+                        busyCommentKey = key
                         scope.launch {
                             runCatching { BlogClient.deleteComment(c.id) }
                                 .onSuccess {
@@ -557,6 +586,7 @@ fun AdminPage() {
                                     isError = true
                                     statusMsg = err.message
                                 }
+                            busyCommentKey = null
                         }
                     },
                     s = s
@@ -572,6 +602,7 @@ private fun AdminCommentsSection(
     comments: List<BlogComment>,
     loading: Boolean,
     filter: String,
+    busyCommentKey: String?,
     onFilterChange: (String) -> Unit,
     onToggleVisibility: (BlogComment) -> Unit,
     onDelete: (BlogComment) -> Unit,
@@ -669,19 +700,29 @@ private fun AdminCommentsSection(
                             }
 
                             Div(attrs = { style { display(DisplayStyle.Flex); gap(8.px) } }) {
+                                val visKey = "vis_${c.id}"
+                                val delKey = "del_${c.id}"
                                 Button(attrs = {
                                     classes("btn-secondary")
                                     attr("type", "button")
+                                    if (busyCommentKey != null) attr("disabled", "true")
                                     style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
                                     onClick { onToggleVisibility(c) }
-                                }) { Text(if (c.visible) s.adminCommentHideBtn else s.adminCommentShowBtn) }
+                                }) {
+                                    if (busyCommentKey == visKey) Span(attrs = { classes("btn-spinner") })
+                                    Text(if (busyCommentKey == visKey) s.homeCmsProcessing else if (c.visible) s.adminCommentHideBtn else s.adminCommentShowBtn)
+                                }
 
                                 Button(attrs = {
                                     classes("btn-danger")
                                     attr("type", "button")
+                                    if (busyCommentKey != null) attr("disabled", "true")
                                     style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
                                     onClick { onDelete(c) }
-                                }) { Text(s.adminCommentDeleteBtn) }
+                                }) {
+                                    if (busyCommentKey == delKey) Span(attrs = { classes("btn-spinner") })
+                                    Text(if (busyCommentKey == delKey) s.homeCmsProcessing else s.adminCommentDeleteBtn)
+                                }
                             }
                         }
 

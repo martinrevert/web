@@ -6,6 +6,7 @@ import ar.com.martinrevert.web.api.HomeClient
 import ar.com.martinrevert.web.i18n.AppStrings
 import ar.com.martinrevert.web.model.*
 import kotlinx.browser.window
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.InputType
 import org.jetbrains.compose.web.css.*
@@ -27,7 +28,10 @@ fun HomeCmsEditor(
     var selectedSectionId by remember { mutableStateOf("hero") }
     var selectedCardId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var busy by remember { mutableStateOf(false) }
+    var busyAction by remember { mutableStateOf<String?>(null) }
+    val translationJob = adminState?.translationJob ?: HomeTranslationJobStatus()
+    val isTranslating = translationJob.status == "RUNNING"
+    val anyBusy = busyAction != null || isTranslating
 
     var showPreview by remember { mutableStateOf(false) }
     var previewLang by remember { mutableStateOf("es") }
@@ -53,6 +57,24 @@ fun HomeCmsEditor(
         loading = false
     }
 
+    LaunchedEffect(isTranslating) {
+        if (!isTranslating) return@LaunchedEffect
+        while (true) {
+            delay(3000)
+            val refreshed = runCatching { HomeClient.fetchAdminState() }.getOrNull() ?: continue
+            adminState = refreshed
+            draftTranslations = refreshed.draftTranslations
+            val job = refreshed.translationJob
+            if (job.status == "DONE") {
+                onStatus("${s.homeCmsPublishedMsg} (${job.translatedCount}/8)", false)
+                break
+            } else if (job.status == "ERROR") {
+                onStatus("${s.homeCmsTranslationErrorPrefix}${job.message}", true)
+                break
+            }
+        }
+    }
+
     fun activeConfig(): HomePageConfig {
         return if (editingLang == "es") draftConfig else (draftTranslations[editingLang] ?: draftConfig)
     }
@@ -71,10 +93,12 @@ fun HomeCmsEditor(
         successMsg: String,
         config: HomePageConfig? = null,
         lang: String? = null,
-        historyId: Long? = null
+        historyId: Long? = null,
+        actionKey: String = action
     ) {
+        if (anyBusy) return
         scope.launch {
-            busy = true
+            busyAction = actionKey
             runCatching {
                 HomeClient.executeAction(
                     HomeActionRequest(
@@ -86,12 +110,17 @@ fun HomeCmsEditor(
                 )
             }.onSuccess { res ->
                 res.state?.let { applyState(it) }
-                val warn = if (res.warnings.isNotEmpty()) " (${res.warnings.joinToString("; ")})" else ""
-                onStatus("$successMsg$warn", false)
+                val jobRunning = res.state?.translationJob?.status == "RUNNING"
+                if (jobRunning) {
+                    onStatus(s.homeCmsTranslatingBg, false)
+                } else {
+                    val warn = if (res.warnings.isNotEmpty()) " (${res.warnings.joinToString("; ")})" else ""
+                    onStatus("$successMsg$warn", false)
+                }
             }.onFailure {
                 onStatus("${s.blogErrorPrefix}${it.message}", true)
             }
-            busy = false
+            busyAction = null
         }
     }
 
@@ -139,28 +168,37 @@ fun HomeCmsEditor(
                 Button(attrs = {
                     classes("btn-secondary")
                     attr("type", "button")
-                    if (busy) attr("disabled", "true")
+                    if (anyBusy) attr("disabled", "true")
                     onClick { runAction("save_draft", s.homeCmsDraftSavedMsg, config = draftConfig) }
-                }) { Text(s.homeCmsSaveDraft) }
+                }) {
+                    if (busyAction == "save_draft") Span(attrs = { classes("btn-spinner") })
+                    Text(if (busyAction == "save_draft") s.homeCmsProcessing else s.homeCmsSaveDraft)
+                }
 
                 Button(attrs = {
                     classes("btn-secondary")
                     attr("type", "button")
-                    if (busy) attr("disabled", "true")
+                    if (anyBusy) attr("disabled", "true")
                     onClick { runAction("retranslate", s.homeCmsTranslatedMsg, config = draftConfig) }
-                }) { Text(s.homeCmsRetranslate) }
+                }) {
+                    if (busyAction == "retranslate" || isTranslating) Span(attrs = { classes("btn-spinner") })
+                    Text(if (busyAction == "retranslate" || isTranslating) s.homeCmsProcessing else s.homeCmsRetranslate)
+                }
 
                 Button(attrs = {
                     classes("btn-primary")
                     attr("type", "button")
-                    if (busy) attr("disabled", "true")
+                    if (anyBusy) attr("disabled", "true")
                     onClick { runAction("publish", s.homeCmsPublishedMsg, config = draftConfig) }
-                }) { Text(s.homeCmsPublishTranslate) }
+                }) {
+                    if (busyAction == "publish" || isTranslating) Span(attrs = { classes("btn-spinner") })
+                    Text(if (busyAction == "publish" || isTranslating) s.homeCmsProcessing else s.homeCmsPublishTranslate)
+                }
             } else {
                 Button(attrs = {
                     classes("btn-primary")
                     attr("type", "button")
-                    if (busy) attr("disabled", "true")
+                    if (anyBusy) attr("disabled", "true")
                     onClick {
                         runAction(
                             "update_translation",
@@ -169,7 +207,32 @@ fun HomeCmsEditor(
                             lang = editingLang
                         )
                     }
-                }) { Text("${s.homeCmsSaveTranslationBtn} (${editingLang.uppercase()})") }
+                }) {
+                    if (busyAction == "update_translation") Span(attrs = { classes("btn-spinner") })
+                    Text(
+                        if (busyAction == "update_translation") s.homeCmsProcessing
+                        else "${s.homeCmsSaveTranslationBtn} (${editingLang.uppercase()})"
+                    )
+                }
+            }
+        }
+    }
+
+    if (isTranslating) {
+        Div(attrs = {
+            classes("glass-card")
+            style {
+                padding(14.px, 18.px)
+                marginBottom(20.px)
+                display(DisplayStyle.Flex)
+                alignItems(AlignItems.Center)
+                gap(12.px)
+                property("border-color", "var(--accent-primary)")
+            }
+        }) {
+            Span(attrs = { classes("btn-spinner") })
+            Span(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) {
+                Text(s.homeCmsTranslatingBg)
             }
         }
     }
@@ -356,15 +419,20 @@ fun HomeCmsEditor(
                                     Text(h.updatedAt.take(16).replace("T", " "))
                                 }
                             }
+                            val rbKey = "rollback_${h.id}"
                             Button(attrs = {
                                 classes("btn-secondary")
                                 attr("type", "button")
+                                if (anyBusy) attr("disabled", "true")
                                 style { padding(4.px, 10.px); fontSize(0.76.cssRem) }
                                 onClick {
                                     editingLang = "es"
-                                    runAction("rollback", s.homeCmsRollbackMsg, historyId = h.id)
+                                    runAction("rollback", s.homeCmsRollbackMsg, historyId = h.id, actionKey = rbKey)
                                 }
-                            }) { Text(s.homeCmsRestoreBtn) }
+                            }) {
+                                if (busyAction == rbKey) Span(attrs = { classes("btn-spinner") })
+                                Text(if (busyAction == rbKey) s.homeCmsProcessing else s.homeCmsRestoreBtn)
+                            }
                         }
                     }
                 }
@@ -372,6 +440,7 @@ fun HomeCmsEditor(
                 Button(attrs = {
                     classes("btn-danger")
                     attr("type", "button")
+                    if (anyBusy) attr("disabled", "true")
                     style { width(100.percent) }
                     onClick {
                         if (window.confirm(s.homeCmsResetConfirm)) {
@@ -379,7 +448,10 @@ fun HomeCmsEditor(
                             runAction("reset_default", s.homeCmsResetMsg)
                         }
                     }
-                }) { Text(s.homeCmsResetDefault) }
+                }) {
+                    if (busyAction == "reset_default") Span(attrs = { classes("btn-spinner") })
+                    Text(if (busyAction == "reset_default") s.homeCmsProcessing else s.homeCmsResetDefault)
+                }
             }
         }
 

@@ -192,5 +192,8 @@ val StringsZh = AppStrings(
     homeCmsTranslatedMsg = "草稿已翻译。",
     homeCmsTranslationSavedMsg = "翻译已保存。",
     homeCmsRollbackMsg = "已恢复至草稿。",
-    homeCmsResetMsg = "草稿已恢复默认。"
+    homeCmsResetMsg = "草稿已恢复默认。",
+    homeCmsProcessing = "处理中...",
+    homeCmsTranslatingBg = "正在使用 AI 翻译为 8 种语言（可能需要 1–5 分钟）...",
+    homeCmsTranslationErrorPrefix = "翻译错误："
 )

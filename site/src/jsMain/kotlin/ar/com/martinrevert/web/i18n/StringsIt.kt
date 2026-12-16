@@ -192,5 +192,8 @@ val StringsIt = AppStrings(
     homeCmsTranslatedMsg = "Bozza tradotta.",
     homeCmsTranslationSavedMsg = "Traduzione salvata.",
     homeCmsRollbackMsg = "Versione ripristinata nella bozza.",
-    homeCmsResetMsg = "Bozza ripristinata ai valori predefiniti."
+    homeCmsResetMsg = "Bozza ripristinata ai valori predefiniti.",
+    homeCmsProcessing = "Elaborazione...",
+    homeCmsTranslatingBg = "Traduzione in 8 lingue con IA in corso (1–5 min)...",
+    homeCmsTranslationErrorPrefix = "Errore di traduzione: "
 )
