@@ -1,6 +1,7 @@
 package ar.com.martinrevert.web.db
 
 import ar.com.martinrevert.web.i18n.PostTranslator
+import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
 import ar.com.martinrevert.web.model.PostTranslation
@@ -96,6 +97,22 @@ object BlogDatabase {
                         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                         UNIQUE KEY uq_post_lang (post_id, lang),
                         CONSTRAINT fk_post_translations_post
+                            FOREIGN KEY (post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    """.trimIndent()
+                )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS blog_comments (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        post_id BIGINT NOT NULL,
+                        author_name VARCHAR(80) NOT NULL,
+                        content TEXT NOT NULL,
+                        visible TINYINT(1) NOT NULL DEFAULT 1,
+                        ip_hash VARCHAR(64) NOT NULL DEFAULT '',
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_comments_post_visible_created (post_id, visible, created_at ASC),
+                        CONSTRAINT fk_comments_post
                             FOREIGN KEY (post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                     """.trimIndent()
@@ -345,5 +362,124 @@ object BlogDatabase {
         val plain = html.replace(Regex("<[^>]*>"), " ").trim()
         val words = if (plain.isBlank()) 0 else plain.split(Regex("\\s+")).size
         return max(1, (words + 199) / 200)
+    }
+
+    fun listCommentsForPost(postId: Long, includeHidden: Boolean = false): List<BlogComment> {
+        val sql = if (includeHidden) {
+            """
+            SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.content, c.visible, c.created_at
+            FROM blog_comments c
+            JOIN blog_posts p ON p.id = c.post_id
+            WHERE c.post_id = ?
+            ORDER BY c.created_at ASC, c.id ASC
+            """.trimIndent()
+        } else {
+            """
+            SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.content, c.visible, c.created_at
+            FROM blog_comments c
+            JOIN blog_posts p ON p.id = c.post_id
+            WHERE c.post_id = ? AND c.visible = 1
+            ORDER BY c.created_at ASC, c.id ASC
+            """.trimIndent()
+        }
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                ps.setLong(1, postId)
+                ps.executeQuery().use { rs ->
+                    buildList { while (rs.next()) add(rs.toBlogComment()) }
+                }
+            }
+        }
+    }
+
+    fun listAllComments(): List<BlogComment> {
+        val sql = """
+            SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.content, c.visible, c.created_at
+            FROM blog_comments c
+            JOIN blog_posts p ON p.id = c.post_id
+            ORDER BY c.created_at DESC, c.id DESC
+        """.trimIndent()
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                ps.executeQuery().use { rs ->
+                    buildList { while (rs.next()) add(rs.toBlogComment()) }
+                }
+            }
+        }
+    }
+
+    fun createComment(postId: Long, authorName: String, content: String, ipHash: String): BlogComment? {
+        return dataSource.connection.use { conn ->
+            val postExists = conn.prepareStatement("SELECT 1 FROM blog_posts WHERE id = ? AND published = 1 LIMIT 1").use { ps ->
+                ps.setLong(1, postId)
+                ps.executeQuery().use { rs -> rs.next() }
+            }
+            if (!postExists) return null
+
+            val sql = """
+                INSERT INTO blog_comments (post_id, author_name, content, visible, ip_hash)
+                VALUES (?, ?, ?, 1, ?)
+            """.trimIndent()
+            val id = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).use { ps ->
+                ps.setLong(1, postId)
+                ps.setString(2, authorName.trim())
+                ps.setString(3, content.trim())
+                ps.setString(4, ipHash)
+                ps.executeUpdate()
+                ps.generatedKeys.use { keys ->
+                    if (keys.next()) keys.getLong(1) else 0L
+                }
+            }
+            getCommentByIdInternal(conn, id)
+        }
+    }
+
+    fun updateCommentVisibility(id: Long, visible: Boolean): BlogComment? {
+        return dataSource.connection.use { conn ->
+            val updated = conn.prepareStatement("UPDATE blog_comments SET visible = ? WHERE id = ?").use { ps ->
+                ps.setInt(1, if (visible) 1 else 0)
+                ps.setLong(2, id)
+                ps.executeUpdate()
+            }
+            if (updated == 0) return null
+            getCommentByIdInternal(conn, id)
+        }
+    }
+
+    fun deleteComment(id: Long): Boolean {
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement("DELETE FROM blog_comments WHERE id = ?").use { ps ->
+                ps.setLong(1, id)
+                ps.executeUpdate() > 0
+            }
+        }
+    }
+
+    private fun getCommentByIdInternal(conn: Connection, id: Long): BlogComment? {
+        val sql = """
+            SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.content, c.visible, c.created_at
+            FROM blog_comments c
+            JOIN blog_posts p ON p.id = c.post_id
+            WHERE c.id = ?
+            LIMIT 1
+        """.trimIndent()
+        return conn.prepareStatement(sql).use { ps ->
+            ps.setLong(1, id)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) rs.toBlogComment() else null
+            }
+        }
+    }
+
+    private fun ResultSet.toBlogComment(): BlogComment {
+        return BlogComment(
+            id = getLong("id"),
+            postId = getLong("post_id"),
+            postTitle = getString("post_title") ?: "",
+            authorName = getString("author_name"),
+            content = getString("content"),
+            visible = getInt("visible") == 1,
+            createdAt = getTimestamp("created_at")?.toInstant()?.toString() ?: ""
+        )
     }
 }

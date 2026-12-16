@@ -18,7 +18,8 @@ Sitio web personal full-stack de **Martin Revert** (`https://martinrevert.com.ar
 * **Framework:** Kobweb `0.25.1` (Kotlin Multiplatform `2.4.10`, Compose HTML / Silk, modo Full-Stack `includeServer = true` con Ktor embebido).
 * **Build Tool:** Gradle `9.6.1` (con `kotlinx.serialization`).
 * **Runtime Producción:** Docker sobre **`eclipse-temurin:25-jre-alpine`** (Java 25 LTS, arquitectura nativa **`linux/arm64`**), gestionado vía **Portainer GitOps**.
-* **Base de Datos:** **MariaDB** (`mariadb:latest`), pool **HikariCP** + driver `org.mariadb.jdbc:mariadb-java-client`. Tablas: `blog_posts` y `blog_post_translations`.
+* **Base de Datos:** **MariaDB** (`mariadb:latest`), pool **HikariCP** + driver `org.mariadb.jdbc:mariadb-java-client`. Tablas: `blog_posts`, `blog_post_translations` y `blog_comments` (`ON DELETE CASCADE`, visibilidad `visible` moderable desde `/admin`).
+* **Comentarios y Anti-Spam (`/api/comments`):** Sistema multicapa sin scripts externos (`CommentAntiSpam.kt`): campo honeypot (`website`), reto matemático firmado con HMAC-SHA256 + tiempo mínimo de envío (1.5s) y expiración (1h), rate limit por IP (`SHA-256` hash) y validación de enlaces/contenido. La visibilidad (`visible`) y eliminación se gestionan desde `/admin`.
 * **Asistente IA (`Robotito`):** Workflow de **n8n** con `AI Agent` + OpenRouter + memoria de sesión, consumido internamente vía proxy `/api/chat` (`N8N_CHAT_WEBHOOK_URL`).
 * **Traductor IA del Blog:** Workflow de **n8n** con `openrouter/free`, consumido internamente vía `N8N_TRANSLATE_WEBHOOK_URL` al guardar o editar artículos.
 * **Editor WYSIWYG (`/admin`):** **Quill 2** (`quill@2.0.3`, licencia MIT) cargado de forma **lazy solo dentro de `/admin`** (`loadQuillAndInit` en `Admin.kt`) para no penalizar el rendimiento/PageSpeed de la landing y el blog. No agregar Font Awesome ni librerías CSS globales innecesarias en `<head>`.

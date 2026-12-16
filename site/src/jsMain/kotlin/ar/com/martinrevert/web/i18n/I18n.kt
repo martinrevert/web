@@ -214,5 +214,32 @@ data class AppStrings(
     val adminSavedMsg: String,
     val adminUpdatedMsg: String,
     val adminDeletedMsg: String,
-    val adminRetranslatedMsg: String
+    val adminRetranslatedMsg: String,
+
+    // Blog Comments & Moderation
+    val commentsHeading: String,
+    val commentsEmpty: String,
+    val commentsLoading: String,
+    val commentAuthorLabel: String,
+    val commentAuthorPlaceholder: String,
+    val commentContentLabel: String,
+    val commentContentPlaceholder: String,
+    val commentChallengePrefix: String,
+    val commentChallengePlaceholder: String,
+    val commentSubmitBtn: String,
+    val commentSubmittingBtn: String,
+    val commentSubmittedMsg: String,
+    val commentValidationMsg: String,
+    val adminCommentsHeading: String,
+    val adminCommentsEmpty: String,
+    val adminCommentVisible: String,
+    val adminCommentHidden: String,
+    val adminCommentShowBtn: String,
+    val adminCommentHideBtn: String,
+    val adminCommentDeleteBtn: String,
+    val adminCommentFilterAll: String,
+    val adminCommentFilterVisible: String,
+    val adminCommentFilterHidden: String,
+    val adminCommentVisibilityUpdated: String,
+    val adminCommentDeleted: String
 )

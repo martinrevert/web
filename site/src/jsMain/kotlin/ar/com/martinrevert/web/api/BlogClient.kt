@@ -1,8 +1,12 @@
 package ar.com.martinrevert.web.api
 
 import ar.com.martinrevert.web.model.ApiResponse
+import ar.com.martinrevert.web.model.BlogComment
+import ar.com.martinrevert.web.model.BlogCommentRequest
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.CommentVisibilityRequest
+import ar.com.martinrevert.web.model.CommentsResponse
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlinx.serialization.encodeToString
@@ -67,6 +71,52 @@ object BlogClient {
     suspend fun deletePost(id: Long): Boolean {
         val init = RequestInit(method = "DELETE")
         val res = window.fetch("/api/posts?id=$id", init).await()
+        if (!res.ok) {
+            val text = res.text().await()
+            throw IllegalStateException(parseError(text, res.status.toInt()))
+        }
+        return true
+    }
+
+    suspend fun fetchComments(postId: Long): CommentsResponse {
+        val res = window.fetch("/api/comments?postId=$postId").await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun fetchAllComments(): List<BlogComment> {
+        val res = window.fetch("/api/comments?all=true").await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun submitComment(req: BlogCommentRequest): BlogComment {
+        val headers = Headers().apply { append("Content-Type", "application/json") }
+        val init = RequestInit(method = "POST", headers = headers, body = json.encodeToString(req))
+        val res = window.fetch("/api/comments", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun updateCommentVisibility(id: Long, visible: Boolean): BlogComment {
+        val headers = Headers().apply { append("Content-Type", "application/json") }
+        val init = RequestInit(
+            method = "PUT",
+            headers = headers,
+            body = json.encodeToString(CommentVisibilityRequest(visible))
+        )
+        val res = window.fetch("/api/comments?id=$id", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun deleteComment(id: Long): Boolean {
+        val init = RequestInit(method = "DELETE")
+        val res = window.fetch("/api/comments?id=$id", init).await()
         if (!res.ok) {
             val text = res.text().await()
             throw IllegalStateException(parseError(text, res.status.toInt()))

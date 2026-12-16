@@ -4,7 +4,9 @@ import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
 import ar.com.martinrevert.web.components.PageLayout
 import ar.com.martinrevert.web.i18n.AppI18n
+import ar.com.martinrevert.web.i18n.AppStrings
 import ar.com.martinrevert.web.i18n.LocalAppLangState
+import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
 import com.varabyte.kobweb.core.Page
@@ -23,7 +25,10 @@ fun AdminPage() {
     val s = AppI18n.stringsFor(currentLang)
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<BlogPost>>(emptyList()) }
+    var comments by remember { mutableStateOf<List<BlogComment>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var loadingComments by remember { mutableStateOf(true) }
+    var commentFilter by remember { mutableStateOf("all") }
     var saving by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
@@ -84,8 +89,20 @@ fun AdminPage() {
         loading = false
     }
 
+    suspend fun reloadComments() {
+        loadingComments = true
+        runCatching { BlogClient.fetchAllComments() }
+            .onSuccess { comments = it }
+            .onFailure {
+                isError = true
+                statusMsg = "${s.blogErrorPrefix}${it.message}"
+            }
+        loadingComments = false
+    }
+
     LaunchedEffect(Unit) {
         reloadPosts()
+        reloadComments()
     }
 
     LaunchedEffect(currentLang) {
@@ -464,6 +481,176 @@ fun AdminPage() {
                                 }
                             }
                         }
+                    }
+                }
+
+                AdminCommentsSection(
+                    comments = comments,
+                    loading = loadingComments,
+                    filter = commentFilter,
+                    onFilterChange = { commentFilter = it },
+                    onToggleVisibility = { c ->
+                        scope.launch {
+                            runCatching { BlogClient.updateCommentVisibility(c.id, !c.visible) }
+                                .onSuccess { updated ->
+                                    comments = comments.map { if (it.id == updated.id) updated else it }
+                                    isError = false
+                                    statusMsg = s.adminCommentVisibilityUpdated
+                                }
+                                .onFailure { err ->
+                                    isError = true
+                                    statusMsg = err.message
+                                }
+                        }
+                    },
+                    onDelete = { c ->
+                        scope.launch {
+                            runCatching { BlogClient.deleteComment(c.id) }
+                                .onSuccess {
+                                    comments = comments.filterNot { it.id == c.id }
+                                    isError = false
+                                    statusMsg = s.adminCommentDeleted
+                                }
+                                .onFailure { err ->
+                                    isError = true
+                                    statusMsg = err.message
+                                }
+                        }
+                    },
+                    s = s
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminCommentsSection(
+    comments: List<BlogComment>,
+    loading: Boolean,
+    filter: String,
+    onFilterChange: (String) -> Unit,
+    onToggleVisibility: (BlogComment) -> Unit,
+    onDelete: (BlogComment) -> Unit,
+    s: AppStrings
+) {
+    val filtered = when (filter) {
+        "visible" -> comments.filter { it.visible }
+        "hidden" -> comments.filter { !it.visible }
+        else -> comments
+    }
+
+    Div(attrs = {
+        classes("glass-card")
+        style { padding(28.px); marginTop(28.px) }
+    }) {
+        Div(attrs = {
+            style {
+                display(DisplayStyle.Flex)
+                justifyContent(JustifyContent.SpaceBetween)
+                alignItems(AlignItems.Center)
+                flexWrap(FlexWrap.Wrap)
+                gap(12.px)
+                marginBottom(20.px)
+            }
+        }) {
+            H2(attrs = {
+                classes("font-display")
+                style { margin(0.px); fontSize(1.3.cssRem) }
+            }) { Text("${s.adminCommentsHeading} (${comments.size})") }
+
+            Div(attrs = { style { display(DisplayStyle.Flex); gap(8.px); flexWrap(FlexWrap.Wrap) } }) {
+                listOf(
+                    "all" to s.adminCommentFilterAll,
+                    "visible" to s.adminCommentFilterVisible,
+                    "hidden" to s.adminCommentFilterHidden
+                ).forEach { (key, label) ->
+                    val active = filter == key
+                    Button(attrs = {
+                        classes(if (active) "btn-primary" else "btn-secondary")
+                        attr("type", "button")
+                        style { padding(7.px, 14.px); fontSize(0.84.cssRem); borderRadius(999.px) }
+                        onClick { onFilterChange(key) }
+                    }) { Text(label) }
+                }
+            }
+        }
+
+        if (loading) {
+            P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.adminLoading) }
+        } else if (filtered.isEmpty()) {
+            P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.adminCommentsEmpty) }
+        } else {
+            Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(12.px) } }) {
+                filtered.forEach { c ->
+                    Div(attrs = {
+                        style {
+                            padding(16.px, 18.px)
+                            borderRadius(14.px)
+                            property("background", "var(--bg-elevated)")
+                            property("border", "1px solid var(--glass-border)")
+                        }
+                    }) {
+                        Div(attrs = {
+                            style {
+                                display(DisplayStyle.Flex)
+                                justifyContent(JustifyContent.SpaceBetween)
+                                alignItems(AlignItems.Center)
+                                flexWrap(FlexWrap.Wrap)
+                                gap(10.px)
+                                marginBottom(8.px)
+                            }
+                        }) {
+                            Div(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(10.px); flexWrap(FlexWrap.Wrap) } }) {
+                                Span(attrs = {
+                                    style {
+                                        fontSize(0.72.cssRem)
+                                        fontWeight(700)
+                                        padding(2.px, 9.px)
+                                        borderRadius(999.px)
+                                        property("background", if (c.visible) "rgba(16,185,129,0.16)" else "rgba(245,158,11,0.16)")
+                                        property("color", if (c.visible) "var(--success)" else "var(--warning)")
+                                    }
+                                }) { Text(if (c.visible) s.adminCommentVisible else s.adminCommentHidden) }
+
+                                Span(attrs = { style { fontWeight(700); fontSize(0.94.cssRem) } }) { Text(c.authorName) }
+                                if (c.postTitle.isNotBlank()) {
+                                    Span(attrs = {
+                                        style { fontSize(0.82.cssRem); property("color", "var(--accent-secondary)") }
+                                    }) { Text("· ${c.postTitle}") }
+                                }
+                                Span(attrs = {
+                                    classes("font-mono")
+                                    style { fontSize(0.76.cssRem); property("color", "var(--text-muted)") }
+                                }) { Text(c.createdAt.take(10)) }
+                            }
+
+                            Div(attrs = { style { display(DisplayStyle.Flex); gap(8.px) } }) {
+                                Button(attrs = {
+                                    classes("btn-secondary")
+                                    attr("type", "button")
+                                    style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                                    onClick { onToggleVisibility(c) }
+                                }) { Text(if (c.visible) s.adminCommentHideBtn else s.adminCommentShowBtn) }
+
+                                Button(attrs = {
+                                    classes("btn-danger")
+                                    attr("type", "button")
+                                    style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                                    onClick { onDelete(c) }
+                                }) { Text(s.adminCommentDeleteBtn) }
+                            }
+                        }
+
+                        P(attrs = {
+                            style {
+                                margin(0.px)
+                                property("color", "var(--text-secondary)")
+                                property("white-space", "pre-wrap")
+                                fontSize(0.92.cssRem)
+                                property("line-height", "1.55")
+                            }
+                        }) { Text(c.content) }
                     }
                 }
             }
