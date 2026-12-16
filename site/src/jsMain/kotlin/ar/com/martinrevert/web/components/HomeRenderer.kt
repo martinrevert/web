@@ -27,6 +27,9 @@ private fun colSpanClass(colSpan: Int): String {
 
 private fun rowSpanClass(rowSpan: Int): String = if (rowSpan >= 2) "row-span-2" else "row-span-1"
 
+private fun isCjkChar(c: Char): Boolean =
+    c in '\u4E00'..'\u9FFF' || c in '\u3040'..'\u309F' || c in '\u30A0'..'\u30FF'
+
 @Composable
 fun HomeRenderer(
     config: HomePageConfig,
@@ -76,10 +79,17 @@ private fun RenderHeroSection(hero: HomeHeroConfig) {
                         margin(0.px, 0.px, 22.px, 0.px)
                     }
                 }) {
-                    Text(hero.titlePrefix)
-                    if (hero.titleGradient.isNotBlank()) {
+                    val prefix = hero.titlePrefix
+                    val gradient = hero.titleGradient
+                    val needsSpace = prefix.isNotBlank() &&
+                        gradient.isNotBlank() &&
+                        !prefix.last().isWhitespace() &&
+                        !gradient.first().isWhitespace() &&
+                        !(isCjkChar(prefix.last()) && isCjkChar(gradient.first()))
+                    Text(if (needsSpace) "$prefix " else prefix)
+                    if (gradient.isNotBlank()) {
                         Span(attrs = { classes("gradient-text") }) {
-                            Text(hero.titleGradient)
+                            Text(gradient)
                         }
                     }
                 }
