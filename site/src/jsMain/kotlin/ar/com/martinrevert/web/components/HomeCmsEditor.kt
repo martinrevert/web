@@ -1,0 +1,1171 @@
+package ar.com.martinrevert.web.components
+
+import androidx.compose.runtime.*
+import ar.com.martinrevert.web.api.BlogClient
+import ar.com.martinrevert.web.api.HomeClient
+import ar.com.martinrevert.web.i18n.AppStrings
+import ar.com.martinrevert.web.model.*
+import kotlinx.browser.window
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.web.attributes.InputType
+import org.jetbrains.compose.web.css.*
+import org.jetbrains.compose.web.dom.*
+
+private val ALL_LANGS = listOf("es", "en", "de", "fr", "pt", "it", "zh", "ja")
+private val COL_SPANS = listOf(3, 4, 5, 6, 7, 8, 9, 10, 12)
+
+@Composable
+fun HomeCmsEditor(
+    s: AppStrings,
+    onStatus: (message: String, isError: Boolean) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var adminState by remember { mutableStateOf<HomeAdminStateResponse?>(null) }
+    var draftConfig by remember { mutableStateOf(HomeConfigDefaults.defaultSpanish()) }
+    var draftTranslations by remember { mutableStateOf<Map<String, HomePageConfig>>(emptyMap()) }
+    var editingLang by remember { mutableStateOf("es") }
+    var selectedSectionId by remember { mutableStateOf("hero") }
+    var selectedCardId by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+
+    var showPreview by remember { mutableStateOf(false) }
+    var previewLang by remember { mutableStateOf("es") }
+    var previewMobile by remember { mutableStateOf(false) }
+    var previewPosts by remember { mutableStateOf<List<BlogPost>>(emptyList()) }
+
+    fun applyState(state: HomeAdminStateResponse) {
+        adminState = state
+        draftConfig = state.draft
+        draftTranslations = state.draftTranslations
+        if (state.draft.sections.none { it.id == selectedSectionId }) {
+            selectedSectionId = state.draft.sections.firstOrNull()?.id ?: "hero"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        runCatching { HomeClient.fetchAdminState() }
+            .onSuccess { applyState(it) }
+            .onFailure { onStatus("${s.blogErrorPrefix}${it.message}", true) }
+        runCatching { BlogClient.fetchPosts(includeDrafts = false, lang = "es") }
+            .onSuccess { previewPosts = it.take(3) }
+        loading = false
+    }
+
+    fun activeConfig(): HomePageConfig {
+        return if (editingLang == "es") draftConfig else (draftTranslations[editingLang] ?: draftConfig)
+    }
+
+    fun updateActiveConfig(transform: (HomePageConfig) -> HomePageConfig) {
+        if (editingLang == "es") {
+            draftConfig = transform(draftConfig)
+        } else {
+            val base = draftTranslations[editingLang] ?: draftConfig
+            draftTranslations = draftTranslations + (editingLang to transform(base))
+        }
+    }
+
+    fun runAction(
+        action: String,
+        successMsg: String,
+        config: HomePageConfig? = null,
+        lang: String? = null,
+        historyId: Long? = null
+    ) {
+        scope.launch {
+            busy = true
+            runCatching {
+                HomeClient.executeAction(
+                    HomeActionRequest(
+                        action = action,
+                        config = config,
+                        lang = lang,
+                        historyId = historyId
+                    )
+                )
+            }.onSuccess { res ->
+                res.state?.let { applyState(it) }
+                val warn = if (res.warnings.isNotEmpty()) " (${res.warnings.joinToString("; ")})" else ""
+                onStatus("$successMsg$warn", false)
+            }.onFailure {
+                onStatus("${s.blogErrorPrefix}${it.message}", true)
+            }
+            busy = false
+        }
+    }
+
+    if (loading) {
+        Div(attrs = { classes("glass-card"); style { padding(28.px) } }) {
+            P(attrs = { style { property("color", "var(--text-muted)"); margin(0.px) } }) { Text(s.adminLoading) }
+        }
+        return
+    }
+
+    // TOP ACTION BAR
+    Div(attrs = {
+        classes("glass-card")
+        style {
+            padding(18.px, 22.px)
+            marginBottom(20.px)
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            flexWrap(FlexWrap.Wrap)
+            gap(12.px)
+        }
+    }) {
+        Div(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(10.px); flexWrap(FlexWrap.Wrap) } }) {
+            Span(attrs = { classes("pill") }) {
+                Text(if (editingLang == "es") "ES (Base)" else "i18n: ${editingLang.uppercase()}")
+            }
+            Span(attrs = {
+                classes("font-mono")
+                style { fontSize(0.8.cssRem); property("color", "var(--text-muted)") }
+            }) {
+                val langsCount = (adminState?.publishedLangs ?: listOf("es")).size
+                Text("Published: $langsCount/8 langs")
+            }
+        }
+
+        Div(attrs = { style { display(DisplayStyle.Flex); gap(10.px); flexWrap(FlexWrap.Wrap) } }) {
+            Button(attrs = {
+                classes("btn-secondary")
+                attr("type", "button")
+                onClick { showPreview = !showPreview }
+            }) { Text(if (showPreview) s.adminPreviewHide else s.adminPreviewShow) }
+
+            if (editingLang == "es") {
+                Button(attrs = {
+                    classes("btn-secondary")
+                    attr("type", "button")
+                    if (busy) attr("disabled", "true")
+                    onClick { runAction("save_draft", s.homeCmsDraftSavedMsg, config = draftConfig) }
+                }) { Text(s.homeCmsSaveDraft) }
+
+                Button(attrs = {
+                    classes("btn-secondary")
+                    attr("type", "button")
+                    if (busy) attr("disabled", "true")
+                    onClick { runAction("retranslate", s.homeCmsTranslatedMsg, config = draftConfig) }
+                }) { Text(s.homeCmsRetranslate) }
+
+                Button(attrs = {
+                    classes("btn-primary")
+                    attr("type", "button")
+                    if (busy) attr("disabled", "true")
+                    onClick { runAction("publish", s.homeCmsPublishedMsg, config = draftConfig) }
+                }) { Text(s.homeCmsPublishTranslate) }
+            } else {
+                Button(attrs = {
+                    classes("btn-primary")
+                    attr("type", "button")
+                    if (busy) attr("disabled", "true")
+                    onClick {
+                        runAction(
+                            "update_translation",
+                            s.homeCmsTranslationSavedMsg,
+                            config = activeConfig(),
+                            lang = editingLang
+                        )
+                    }
+                }) { Text("${s.homeCmsSaveTranslationBtn} (${editingLang.uppercase()})") }
+            }
+        }
+    }
+
+    if (showPreview) {
+        Div(attrs = {
+            classes("glass-card")
+            style { padding(20.px); marginBottom(20.px) }
+        }) {
+            Div(attrs = {
+                style {
+                    display(DisplayStyle.Flex)
+                    justifyContent(JustifyContent.SpaceBetween)
+                    alignItems(AlignItems.Center)
+                    flexWrap(FlexWrap.Wrap)
+                    gap(10.px)
+                    marginBottom(16.px)
+                }
+            }) {
+                Div(attrs = { style { display(DisplayStyle.Flex); gap(6.px); flexWrap(FlexWrap.Wrap) } }) {
+                    ALL_LANGS.forEach { lc ->
+                        Button(attrs = {
+                            classes(if (previewLang == lc) "btn-primary" else "btn-secondary")
+                            attr("type", "button")
+                            style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                            onClick { previewLang = lc }
+                        }) { Text(lc.uppercase()) }
+                    }
+                }
+                Div(attrs = { style { display(DisplayStyle.Flex); gap(6.px) } }) {
+                    Button(attrs = {
+                        classes(if (!previewMobile) "btn-primary" else "btn-secondary")
+                        attr("type", "button")
+                        style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                        onClick { previewMobile = false }
+                    }) { Text(s.homeCmsPreviewDesktop) }
+                    Button(attrs = {
+                        classes(if (previewMobile) "btn-primary" else "btn-secondary")
+                        attr("type", "button")
+                        style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                        onClick { previewMobile = true }
+                    }) { Text(s.homeCmsPreviewMobile) }
+                }
+            }
+
+            val previewConfig = if (previewLang == "es") draftConfig else (draftTranslations[previewLang] ?: draftConfig)
+            Div(attrs = {
+                style {
+                    property("border", "1px solid var(--glass-border-strong)")
+                    borderRadius(18.px)
+                    property("overflow", "hidden")
+                    property("margin", "0 auto")
+                    if (previewMobile) maxWidth(390.px) else width(100.percent)
+                }
+            }) {
+                HomeRenderer(
+                    config = previewConfig,
+                    recentPosts = previewPosts,
+                    postsLoading = false,
+                    s = s
+                )
+            }
+        }
+        return
+    }
+
+    Div(attrs = { classes("bento-grid") }) {
+        // LEFT SIDEBAR: SECTIONS + TRANSLATIONS + HISTORY
+        Aside(attrs = {
+            classes("col-span-4")
+            style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(20.px); property("align-self", "start") }
+        }) {
+            // 1. SECTIONS LIST
+            Div(attrs = { classes("glass-card"); style { padding(20.px) } }) {
+                H2(attrs = {
+                    classes("font-display")
+                    style { margin(0.px, 0.px, 14.px, 0.px); fontSize(1.1.cssRem) }
+                }) { Text(s.homeCmsSectionsHeading) }
+
+                val sortedSections = activeConfig().sections.sortedBy { it.order }
+                Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(8.px) } }) {
+                    sortedSections.forEachIndexed { idx, sec ->
+                        val isSelected = selectedSectionId == sec.id
+                        Div(attrs = {
+                            style {
+                                padding(12.px)
+                                borderRadius(12.px)
+                                property("background", if (isSelected) "var(--pill-bg)" else "var(--bg-elevated)")
+                                property("border", if (isSelected) "1px solid var(--accent-primary)" else "1px solid var(--glass-border)")
+                                display(DisplayStyle.Flex)
+                                justifyContent(JustifyContent.SpaceBetween)
+                                alignItems(AlignItems.Center)
+                                gap(8.px)
+                                cursor("pointer")
+                            }
+                            onClick {
+                                selectedSectionId = sec.id
+                                selectedCardId = sec.cards.firstOrNull()?.id
+                            }
+                        }) {
+                            Div {
+                                Div(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) {
+                                    Text(sec.title.ifBlank { sec.type.name })
+                                }
+                                Span(attrs = {
+                                    style {
+                                        fontSize(0.72.cssRem)
+                                        property("color", if (sec.visible) "var(--success)" else "var(--warning)")
+                                    }
+                                }) { Text(if (sec.visible) s.homeCmsVisibleLabel else s.homeCmsHiddenLabel) }
+                            }
+
+                            if (editingLang == "es") {
+                                Div(attrs = { style { display(DisplayStyle.Flex); gap(4.px) } }) {
+                                    SmallIconBtn("↑", disabled = idx == 0) {
+                                        updateActiveConfig { cfg -> moveSection(cfg, sec.id, -1) }
+                                    }
+                                    SmallIconBtn("↓", disabled = idx == sortedSections.lastIndex) {
+                                        updateActiveConfig { cfg -> moveSection(cfg, sec.id, +1) }
+                                    }
+                                    SmallIconBtn(if (sec.visible) "On" else "Off") {
+                                        updateActiveConfig { cfg ->
+                                            cfg.copy(sections = cfg.sections.map {
+                                                if (it.id == sec.id) it.copy(visible = !it.visible) else it
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. TRANSLATIONS INSPECTOR
+            Div(attrs = { classes("glass-card"); style { padding(20.px) } }) {
+                H3(attrs = {
+                    classes("font-display")
+                    style { margin(0.px, 0.px, 12.px, 0.px); fontSize(1.05.cssRem) }
+                }) { Text(s.homeCmsTranslationsHeading) }
+
+                Div(attrs = { style { display(DisplayStyle.Flex); flexWrap(FlexWrap.Wrap); gap(6.px) } }) {
+                    ALL_LANGS.forEach { lc ->
+                        val hasTranslation = lc == "es" || draftTranslations.containsKey(lc)
+                        Button(attrs = {
+                            classes(if (editingLang == lc) "btn-primary" else "btn-secondary")
+                            attr("type", "button")
+                            style { padding(6.px, 10.px); fontSize(0.8.cssRem) }
+                            onClick { editingLang = lc }
+                        }) {
+                            Text(if (hasTranslation) "${lc.uppercase()} ✓" else lc.uppercase())
+                        }
+                    }
+                }
+            }
+
+            // 3. HISTORY & RESET
+            Div(attrs = { classes("glass-card"); style { padding(20.px) } }) {
+                H3(attrs = {
+                    classes("font-display")
+                    style { margin(0.px, 0.px, 12.px, 0.px); fontSize(1.05.cssRem) }
+                }) { Text(s.homeCmsHistoryHeading) }
+
+                val history = adminState?.history.orEmpty()
+                Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(8.px); marginBottom(14.px) } }) {
+                    history.take(6).forEach { h ->
+                        Div(attrs = {
+                            style {
+                                padding(10.px)
+                                borderRadius(10.px)
+                                property("background", "var(--bg-elevated)")
+                                property("border", "1px solid var(--glass-border)")
+                                display(DisplayStyle.Flex)
+                                justifyContent(JustifyContent.SpaceBetween)
+                                alignItems(AlignItems.Center)
+                                gap(8.px)
+                            }
+                        }) {
+                            Div {
+                                Div(attrs = { style { fontSize(0.82.cssRem); fontWeight(600) } }) {
+                                    Text("#${h.id} · ${h.status}")
+                                }
+                                Div(attrs = { style { fontSize(0.74.cssRem); property("color", "var(--text-muted)") } }) {
+                                    Text(h.updatedAt.take(16).replace("T", " "))
+                                }
+                            }
+                            Button(attrs = {
+                                classes("btn-secondary")
+                                attr("type", "button")
+                                style { padding(4.px, 10.px); fontSize(0.76.cssRem) }
+                                onClick {
+                                    editingLang = "es"
+                                    runAction("rollback", s.homeCmsRollbackMsg, historyId = h.id)
+                                }
+                            }) { Text(s.homeCmsRestoreBtn) }
+                        }
+                    }
+                }
+
+                Button(attrs = {
+                    classes("btn-danger")
+                    attr("type", "button")
+                    style { width(100.percent) }
+                    onClick {
+                        if (window.confirm(s.homeCmsResetConfirm)) {
+                            editingLang = "es"
+                            runAction("reset_default", s.homeCmsResetMsg)
+                        }
+                    }
+                }) { Text(s.homeCmsResetDefault) }
+            }
+        }
+
+        // RIGHT PANEL: ACTIVE SECTION EDITOR
+        Div(attrs = {
+            classes("glass-card", "col-span-8")
+            style { padding(26.px) }
+        }) {
+            val currentCfg = activeConfig()
+            val selectedSection = currentCfg.sections.firstOrNull { it.id == selectedSectionId }
+                ?: currentCfg.sections.firstOrNull()
+
+            if (selectedSection != null) {
+                SectionTitleBar(selectedSection, editingLang == "es", s) { updated ->
+                    updateActiveConfig { cfg ->
+                        cfg.copy(sections = cfg.sections.map { if (it.id == updated.id) updated else it })
+                    }
+                }
+
+                when (selectedSection.type) {
+                    HomeSectionType.HERO -> selectedSection.hero?.let { hero ->
+                        HeroSectionEditor(hero, s) { newHero ->
+                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(hero = newHero) }
+                        }
+                    }
+
+                    HomeSectionType.BENTO_GRID -> BentoGridSectionEditor(
+                        cards = selectedSection.cards,
+                        selectedCardId = selectedCardId,
+                        isBaseLang = editingLang == "es",
+                        s = s,
+                        onSelectCard = { selectedCardId = it },
+                        onChangeCards = { newCards ->
+                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cards = newCards) }
+                        }
+                    )
+
+                    HomeSectionType.CV -> selectedSection.cv?.let { cv ->
+                        CvSectionEditor(cv, editingLang == "es", s) { newCv ->
+                            updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(cv = newCv) }
+                        }
+                    }
+
+                    HomeSectionType.CONTACT -> selectedSection.contact?.let { contact ->
+                        key(editingLang) {
+                            ContactSectionEditor(contact, editingLang == "es", s) { newContact ->
+                                updateSection(selectedSection.id, ::updateActiveConfig) { it.copy(contact = newContact) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun updateSection(
+    sectionId: String,
+    updateActiveConfig: ((HomePageConfig) -> HomePageConfig) -> Unit,
+    transform: (HomeSectionConfig) -> HomeSectionConfig
+) {
+    updateActiveConfig { cfg ->
+        cfg.copy(sections = cfg.sections.map { if (it.id == sectionId) transform(it) else it })
+    }
+}
+
+private fun moveSection(cfg: HomePageConfig, sectionId: String, delta: Int): HomePageConfig {
+    val sorted = cfg.sections.sortedBy { it.order }.toMutableList()
+    val idx = sorted.indexOfFirst { it.id == sectionId }
+    val target = idx + delta
+    if (idx < 0 || target !in sorted.indices) return cfg
+    val item = sorted.removeAt(idx)
+    sorted.add(target, item)
+    return cfg.copy(sections = sorted.mapIndexed { i, s -> s.copy(order = i) })
+}
+
+@Composable
+private fun SectionTitleBar(
+    section: HomeSectionConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeSectionConfig) -> Unit
+) {
+    Div(attrs = {
+        style {
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            flexWrap(FlexWrap.Wrap)
+            gap(12.px)
+            marginBottom(20.px)
+            paddingBottom(14.px)
+            property("border-bottom", "1px solid var(--glass-border)")
+        }
+    }) {
+        H2(attrs = {
+            classes("font-display")
+            style { margin(0.px); fontSize(1.3.cssRem) }
+        }) { Text(section.title.ifBlank { section.type.name }) }
+
+        if (isBaseLang) {
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(type = InputType.Checkbox, attrs = {
+                    checked(section.visible)
+                    onChange { onChange(section.copy(visible = it.value)) }
+                })
+                Text(s.homeCmsVisibleLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSectionEditor(
+    hero: HomeHeroConfig,
+    s: AppStrings,
+    onChange: (HomeHeroConfig) -> Unit
+) {
+    Field(s.homeCmsPillLabel) {
+        Input(InputType.Text, attrs = {
+            classes("input-field"); value(hero.badge)
+            onInput { onChange(hero.copy(badge = it.value)) }
+        })
+    }
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-6") }) {
+            Field(s.homeCmsTitleLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(hero.titlePrefix)
+                    onInput { onChange(hero.copy(titlePrefix = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-6") }) {
+            Field("${s.homeCmsTitleLabel} (Gradient)") {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(hero.titleGradient)
+                    onInput { onChange(hero.copy(titleGradient = it.value)) }
+                })
+            }
+        }
+    }
+    Field(s.homeCmsSubtitleLabel) {
+        TextArea(attrs = {
+            classes("input-field"); attr("rows", "3"); value(hero.subtitle)
+            onInput { onChange(hero.copy(subtitle = it.value)) }
+        })
+    }
+    LinksListEditor(hero.ctas, s, includeStyle = true) { newCtas ->
+        onChange(hero.copy(ctas = newCtas))
+    }
+}
+
+@Composable
+private fun BentoGridSectionEditor(
+    cards: List<HomeCardConfig>,
+    selectedCardId: String?,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onSelectCard: (String) -> Unit,
+    onChangeCards: (List<HomeCardConfig>) -> Unit
+) {
+    val sorted = cards.sortedBy { it.order }
+    var newCardType by remember { mutableStateOf(HomeCardType.TEXT) }
+
+    if (isBaseLang) {
+        Div(attrs = {
+            style {
+                display(DisplayStyle.Flex)
+                gap(10.px)
+                flexWrap(FlexWrap.Wrap)
+                alignItems(AlignItems.Center)
+                marginBottom(16.px)
+            }
+        }) {
+            Select(attrs = {
+                classes("input-field")
+                style { width(220.px) }
+                onChange { e ->
+                    newCardType = HomeCardType.entries.firstOrNull { it.name == e.value } ?: HomeCardType.TEXT
+                }
+            }) {
+                HomeCardType.entries.forEach { t ->
+                    Option(t.name, attrs = { if (t == newCardType) attr("selected", "true") }) { Text(t.name) }
+                }
+            }
+            Button(attrs = {
+                classes("btn-primary")
+                attr("type", "button")
+                onClick {
+                    val id = "card-${js("Date.now()")}"
+                    val added = HomeCardConfig(
+                        id = id,
+                        type = newCardType,
+                        visible = true,
+                        order = sorted.size,
+                        colSpan = if (newCardType == HomeCardType.BLOG_RECENT || newCardType == HomeCardType.ROBOTITO_CHAT) 8 else 4,
+                        rowSpan = 1,
+                        pill = "Nuevo",
+                        title = "Nueva card"
+                    )
+                    onChangeCards(sorted + added)
+                    onSelectCard(id)
+                }
+            }) { Text(s.homeCmsAddCard) }
+        }
+    }
+
+    // CARDS LIST
+    Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(8.px); marginBottom(20.px) } }) {
+        sorted.forEachIndexed { idx, card ->
+            val selected = card.id == selectedCardId
+            Div(attrs = {
+                style {
+                    padding(12.px)
+                    borderRadius(12.px)
+                    property("background", if (selected) "var(--pill-bg)" else "var(--bg-elevated)")
+                    property("border", if (selected) "1px solid var(--accent-primary)" else "1px solid var(--glass-border)")
+                    display(DisplayStyle.Flex)
+                    justifyContent(JustifyContent.SpaceBetween)
+                    alignItems(AlignItems.Center)
+                    flexWrap(FlexWrap.Wrap)
+                    gap(8.px)
+                    cursor("pointer")
+                }
+                onClick { onSelectCard(card.id) }
+            }) {
+                Div {
+                    Div(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) {
+                        Text("${card.title.ifBlank { card.type.name }} (${card.colSpan}×${card.rowSpan})")
+                    }
+                    Span(attrs = {
+                        classes("font-mono")
+                        style { fontSize(0.74.cssRem); property("color", "var(--text-muted)") }
+                    }) { Text("${card.type.name} · ${if (card.visible) s.homeCmsVisibleLabel else s.homeCmsHiddenLabel}") }
+                }
+
+                if (isBaseLang) {
+                    Div(attrs = { style { display(DisplayStyle.Flex); gap(4.px); flexWrap(FlexWrap.Wrap) } }) {
+                        SmallIconBtn("↑", disabled = idx == 0) {
+                            onChangeCards(moveCard(sorted, card.id, -1))
+                        }
+                        SmallIconBtn("↓", disabled = idx == sorted.lastIndex) {
+                            onChangeCards(moveCard(sorted, card.id, +1))
+                        }
+                        SmallIconBtn(if (card.visible) "On" else "Off") {
+                            onChangeCards(sorted.map { if (it.id == card.id) it.copy(visible = !it.visible) else it })
+                        }
+                        SmallIconBtn(s.homeCmsDuplicateCard) {
+                            val copyId = "card-${js("Date.now()")}"
+                            val copy = card.copy(id = copyId, order = sorted.size, title = "${card.title} (copia)")
+                            onChangeCards(sorted + copy)
+                            onSelectCard(copyId)
+                        }
+                        SmallIconBtn(s.homeCmsDeleteCard) {
+                            onChangeCards(sorted.filterNot { it.id == card.id }.mapIndexed { i, c -> c.copy(order = i) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val activeCard = sorted.firstOrNull { it.id == selectedCardId } ?: sorted.firstOrNull()
+    if (activeCard != null) {
+        key(activeCard.id, isBaseLang) {
+            SingleCardEditor(activeCard, isBaseLang, s) { updated ->
+                onChangeCards(sorted.map { if (it.id == updated.id) updated else it })
+            }
+        }
+    }
+}
+
+private fun moveCard(cards: List<HomeCardConfig>, cardId: String, delta: Int): List<HomeCardConfig> {
+    val list = cards.toMutableList()
+    val idx = list.indexOfFirst { it.id == cardId }
+    val target = idx + delta
+    if (idx < 0 || target !in list.indices) return cards
+    val item = list.removeAt(idx)
+    list.add(target, item)
+    return list.mapIndexed { i, c -> c.copy(order = i) }
+}
+
+@Composable
+private fun SingleCardEditor(
+    card: HomeCardConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeCardConfig) -> Unit
+) {
+    Div(attrs = {
+        style {
+            padding(18.px)
+            borderRadius(14.px)
+            property("background", "var(--bg-elevated)")
+            property("border", "1px solid var(--glass-border-strong)")
+        }
+    }) {
+        if (isBaseLang) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsCardTypeLabel) {
+                        Select(attrs = {
+                            classes("input-field")
+                            onChange { e ->
+                                val t = HomeCardType.entries.firstOrNull { it.name == e.value } ?: card.type
+                                onChange(card.copy(type = t))
+                            }
+                        }) {
+                            HomeCardType.entries.forEach { t ->
+                                Option(t.name, attrs = { if (t == card.type) attr("selected", "true") }) { Text(t.name) }
+                            }
+                        }
+                    }
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsCardWidthLabel) {
+                        Select(attrs = {
+                            classes("input-field")
+                            onChange { e ->
+                                val w = e.value?.toIntOrNull() ?: card.colSpan
+                                onChange(card.copy(colSpan = w))
+                            }
+                        }) {
+                            COL_SPANS.forEach { w ->
+                                Option(w.toString(), attrs = { if (w == card.colSpan) attr("selected", "true") }) {
+                                    Text("$w / 12")
+                                }
+                            }
+                        }
+                    }
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsCardHeightLabel) {
+                        Select(attrs = {
+                            classes("input-field")
+                            onChange { e ->
+                                val h = e.value?.toIntOrNull() ?: card.rowSpan
+                                onChange(card.copy(rowSpan = h))
+                            }
+                        }) {
+                            listOf(1, 2).forEach { h ->
+                                Option(h.toString(), attrs = { if (h == card.rowSpan) attr("selected", "true") }) {
+                                    Text("${h}x")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); marginBottom(14.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = {
+                    checked(card.interactive)
+                    onChange { onChange(card.copy(interactive = it.value)) }
+                })
+                Text(s.homeCmsInteractiveLabel)
+            }
+        }
+
+        if (card.type != HomeCardType.ROBOTITO_CHAT) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsPillLabel) {
+                        Input(InputType.Text, attrs = {
+                            classes("input-field"); value(card.pill)
+                            onInput { onChange(card.copy(pill = it.value)) }
+                        })
+                    }
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsTitleLabel) {
+                        Input(InputType.Text, attrs = {
+                            classes("input-field"); value(card.title)
+                            onInput { onChange(card.copy(title = it.value)) }
+                        })
+                    }
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Field(s.homeCmsSubtitleLabel) {
+                        Input(InputType.Text, attrs = {
+                            classes("input-field"); value(card.subtitle)
+                            onInput { onChange(card.copy(subtitle = it.value)) }
+                        })
+                    }
+                }
+            }
+
+            if (card.type in setOf(HomeCardType.TEXT, HomeCardType.METRIC, HomeCardType.LINKS, HomeCardType.LIST)) {
+                Field(s.homeCmsBodyLabel) {
+                    TextArea(attrs = {
+                        classes("input-field"); attr("rows", "3"); value(card.body)
+                        onInput { onChange(card.copy(body = it.value)) }
+                    })
+                }
+            }
+
+            if (card.type == HomeCardType.RICH_HTML) {
+                Field(s.homeCmsHtmlLabel) {
+                    TextArea(attrs = {
+                        classes("input-field", "font-mono"); attr("rows", "5"); value(card.htmlContent)
+                        onInput { onChange(card.copy(htmlContent = it.value)) }
+                    })
+                }
+            }
+
+            if (card.type == HomeCardType.LIST) {
+                Field(s.homeCmsListItemsLabel) {
+                    TextArea(attrs = {
+                        classes("input-field"); attr("rows", "4")
+                        value(card.listItems.joinToString("\n"))
+                        onInput { e ->
+                            onChange(card.copy(listItems = e.value.lines().filter { it.isNotBlank() }))
+                        }
+                    })
+                }
+            }
+
+            if (card.type == HomeCardType.LINKS || card.type == HomeCardType.BLOG_RECENT) {
+                LinksListEditor(card.links, s, includeStyle = false) { newLinks ->
+                    onChange(card.copy(links = newLinks))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CvSectionEditor(
+    cv: HomeCvConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeCvConfig) -> Unit
+) {
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-4") }) {
+            Field(s.homeCmsPillLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(cv.pill)
+                    onInput { onChange(cv.copy(pill = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-8") }) {
+            Field(s.homeCmsTitleLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(cv.title)
+                    onInput { onChange(cv.copy(title = it.value)) }
+                })
+            }
+        }
+    }
+    Field(s.homeCmsSubtitleLabel) {
+        TextArea(attrs = {
+            classes("input-field"); attr("rows", "2"); value(cv.subtitle)
+            onInput { onChange(cv.copy(subtitle = it.value)) }
+        })
+    }
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-6") }) {
+            Field("LinkedIn CTA") {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(cv.linkedinCta)
+                    onInput { onChange(cv.copy(linkedinCta = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-6") }) {
+            Field("LinkedIn URL") {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(cv.linkedinUrl)
+                    onInput { onChange(cv.copy(linkedinUrl = it.value)) }
+                })
+            }
+        }
+    }
+
+    // EXPERIENCES
+    Div(attrs = { style { display(DisplayStyle.Flex); justifyContent(JustifyContent.SpaceBetween); alignItems(AlignItems.Center); margin(16.px, 0.px, 10.px, 0.px) } }) {
+        H3(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.05.cssRem) } }) { Text(cv.expTitle) }
+        if (isBaseLang) {
+            Button(attrs = {
+                classes("btn-secondary"); attr("type", "button")
+                onClick {
+                    val added = HomeCvExperience(id = "exp-${js("Date.now()")}", role = "Role", company = "Company", period = "2024 - Present")
+                    onChange(cv.copy(experiences = cv.experiences + added))
+                }
+            }) { Text(s.homeCmsAddExp) }
+        }
+    }
+    cv.experiences.forEachIndexed { idx, exp ->
+        Div(attrs = { style { padding(12.px); borderRadius(12.px); property("background", "var(--bg-elevated)"); marginBottom(10.px) } }) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-6") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(exp.role); attr("placeholder", "Role")
+                        onInput { e -> onChange(cv.copy(experiences = cv.experiences.mapIndexed { i, x -> if (i == idx) x.copy(role = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-6") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(exp.company); attr("placeholder", "Company")
+                        onInput { e -> onChange(cv.copy(experiences = cv.experiences.mapIndexed { i, x -> if (i == idx) x.copy(company = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-6") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(exp.period); attr("placeholder", "Period")
+                        onInput { e -> onChange(cv.copy(experiences = cv.experiences.mapIndexed { i, x -> if (i == idx) x.copy(period = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-6") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(exp.location); attr("placeholder", "Location")
+                        onInput { e -> onChange(cv.copy(experiences = cv.experiences.mapIndexed { i, x -> if (i == idx) x.copy(location = e.value) else x })) }
+                    })
+                }
+            }
+            Div(attrs = { style { marginTop(8.px) } }) {
+                TextArea(attrs = {
+                    classes("input-field"); attr("rows", "2"); value(exp.summary)
+                    onInput { e -> onChange(cv.copy(experiences = cv.experiences.mapIndexed { i, x -> if (i == idx) x.copy(summary = e.value) else x })) }
+                })
+            }
+            if (isBaseLang) {
+                Div(attrs = { style { marginTop(6.px) } }) {
+                    SmallIconBtn(s.homeCmsDeleteCard) {
+                        onChange(cv.copy(experiences = cv.experiences.filterIndexed { i, _ -> i != idx }))
+                    }
+                }
+            }
+        }
+    }
+
+    // EDUCATION
+    Div(attrs = { style { display(DisplayStyle.Flex); justifyContent(JustifyContent.SpaceBetween); alignItems(AlignItems.Center); margin(16.px, 0.px, 10.px, 0.px) } }) {
+        H3(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.05.cssRem) } }) { Text(cv.eduTitle) }
+        if (isBaseLang) {
+            Button(attrs = {
+                classes("btn-secondary"); attr("type", "button")
+                onClick {
+                    val added = HomeCvEducation(id = "edu-${js("Date.now()")}", degree = "Degree", institution = "Institution", period = "2020")
+                    onChange(cv.copy(education = cv.education + added))
+                }
+            }) { Text(s.homeCmsAddEdu) }
+        }
+    }
+    cv.education.forEachIndexed { idx, edu ->
+        Div(attrs = { style { padding(12.px); borderRadius(12.px); property("background", "var(--bg-elevated)"); marginBottom(10.px) } }) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(edu.degree); attr("placeholder", "Degree")
+                        onInput { e -> onChange(cv.copy(education = cv.education.mapIndexed { i, x -> if (i == idx) x.copy(degree = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(edu.institution); attr("placeholder", "Institution")
+                        onInput { e -> onChange(cv.copy(education = cv.education.mapIndexed { i, x -> if (i == idx) x.copy(institution = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(edu.period); attr("placeholder", "Period")
+                        onInput { e -> onChange(cv.copy(education = cv.education.mapIndexed { i, x -> if (i == idx) x.copy(period = e.value) else x })) }
+                    })
+                }
+            }
+            if (isBaseLang) {
+                Div(attrs = { style { marginTop(6.px) } }) {
+                    SmallIconBtn(s.homeCmsDeleteCard) {
+                        onChange(cv.copy(education = cv.education.filterIndexed { i, _ -> i != idx }))
+                    }
+                }
+            }
+        }
+    }
+
+    // SKILLS
+    Div(attrs = { style { display(DisplayStyle.Flex); justifyContent(JustifyContent.SpaceBetween); alignItems(AlignItems.Center); margin(16.px, 0.px, 10.px, 0.px) } }) {
+        H3(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.05.cssRem) } }) { Text(cv.skillsTitle) }
+        if (isBaseLang) {
+            Button(attrs = {
+                classes("btn-secondary"); attr("type", "button")
+                onClick {
+                    val added = HomeSkillCategory(id = "skill-${js("Date.now()")}", title = "Category", skills = listOf("Kotlin"))
+                    onChange(cv.copy(skillCategories = cv.skillCategories + added))
+                }
+            }) { Text(s.homeCmsAddSkillCat) }
+        }
+    }
+    cv.skillCategories.forEachIndexed { idx, cat ->
+        Div(attrs = { style { padding(12.px); borderRadius(12.px); property("background", "var(--bg-elevated)"); marginBottom(10.px) } }) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(cat.title)
+                        onInput { e -> onChange(cv.copy(skillCategories = cv.skillCategories.mapIndexed { i, x -> if (i == idx) x.copy(title = e.value) else x })) }
+                    })
+                }
+                Div(attrs = { classes("col-span-8") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(cat.skills.joinToString(", "))
+                        onInput { e ->
+                            val parsed = e.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            onChange(cv.copy(skillCategories = cv.skillCategories.mapIndexed { i, x -> if (i == idx) x.copy(skills = parsed) else x }))
+                        }
+                    })
+                }
+            }
+            if (isBaseLang) {
+                Div(attrs = { style { marginTop(6.px) } }) {
+                    SmallIconBtn(s.homeCmsDeleteCard) {
+                        onChange(cv.copy(skillCategories = cv.skillCategories.filterIndexed { i, _ -> i != idx }))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactSectionEditor(
+    contact: HomeContactConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeContactConfig) -> Unit
+) {
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-4") }) {
+            Field(s.homeCmsPillLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(contact.pill)
+                    onInput { onChange(contact.copy(pill = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-8") }) {
+            Field(s.homeCmsTitleLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(contact.title)
+                    onInput { onChange(contact.copy(title = it.value)) }
+                })
+            }
+        }
+    }
+    Field(s.homeCmsBodyLabel) {
+        TextArea(attrs = {
+            classes("input-field"); attr("rows", "3"); value(contact.body)
+            onInput { onChange(contact.copy(body = it.value)) }
+        })
+    }
+
+    if (isBaseLang) {
+        Div(attrs = { classes("bento-grid") }) {
+            Div(attrs = { classes("col-span-6") }) {
+                Field("${s.homeCmsCardWidthLabel} (Info)") {
+                    Select(attrs = {
+                        classes("input-field")
+                        onChange { e -> onChange(contact.copy(infoColSpan = e.value?.toIntOrNull() ?: contact.infoColSpan)) }
+                    }) {
+                        COL_SPANS.forEach { w ->
+                            Option(w.toString(), attrs = { if (w == contact.infoColSpan) attr("selected", "true") }) { Text("$w / 12") }
+                        }
+                    }
+                }
+            }
+            Div(attrs = { classes("col-span-6") }) {
+                Field("${s.homeCmsCardWidthLabel} (Robotito)") {
+                    Select(attrs = {
+                        classes("input-field")
+                        onChange { e -> onChange(contact.copy(chatColSpan = e.value?.toIntOrNull() ?: contact.chatColSpan)) }
+                    }) {
+                        COL_SPANS.forEach { w ->
+                            Option(w.toString(), attrs = { if (w == contact.chatColSpan) attr("selected", "true") }) { Text("$w / 12") }
+                        }
+                    }
+                }
+            }
+        }
+
+        Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); marginBottom(14.px); cursor("pointer") } }) {
+            Input(InputType.Checkbox, attrs = {
+                checked(contact.chatFirst)
+                onChange { onChange(contact.copy(chatFirst = it.value)) }
+            })
+            Text(s.homeCmsChatFirstLabel)
+        }
+    }
+
+    LinksListEditor(contact.links, s, includeStyle = true) { newLinks ->
+        onChange(contact.copy(links = newLinks))
+    }
+}
+
+@Composable
+private fun LinksListEditor(
+    links: List<HomeLinkItem>,
+    s: AppStrings,
+    includeStyle: Boolean,
+    onChange: (List<HomeLinkItem>) -> Unit
+) {
+    Div(attrs = { style { display(DisplayStyle.Flex); justifyContent(JustifyContent.SpaceBetween); alignItems(AlignItems.Center); margin(10.px, 0.px, 8.px, 0.px) } }) {
+        Span(attrs = { style { fontSize(0.86.cssRem); fontWeight(600); property("color", "var(--text-secondary)") } }) {
+            Text(s.homeCmsLinksLabel)
+        }
+        Button(attrs = {
+            classes("btn-secondary"); attr("type", "button")
+            style { padding(5.px, 10.px); fontSize(0.8.cssRem) }
+            onClick {
+                onChange(links + HomeLinkItem(id = "lnk-${js("Date.now()")}", label = "Link", href = "#"))
+            }
+        }) { Text(s.homeCmsAddLink) }
+    }
+
+    links.forEachIndexed { idx, lnk ->
+        Div(attrs = { style { padding(10.px); borderRadius(10.px); property("background", "var(--bg-elevated)"); marginBottom(8.px) } }) {
+            Div(attrs = { classes("bento-grid") }) {
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(lnk.label); attr("placeholder", "Label")
+                        onInput { e -> onChange(links.mapIndexed { i, x -> if (i == idx) x.copy(label = e.value) else x }) }
+                    })
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(lnk.subtitle); attr("placeholder", "Subtitle")
+                        onInput { e -> onChange(links.mapIndexed { i, x -> if (i == idx) x.copy(subtitle = e.value) else x }) }
+                    })
+                }
+                Div(attrs = { classes("col-span-4") }) {
+                    Input(InputType.Text, attrs = {
+                        classes("input-field"); value(lnk.href); attr("placeholder", "URL / #anchor")
+                        onInput { e -> onChange(links.mapIndexed { i, x -> if (i == idx) x.copy(href = e.value) else x }) }
+                    })
+                }
+            }
+            Div(attrs = { style { display(DisplayStyle.Flex); gap(10.px); alignItems(AlignItems.Center); marginTop(6.px); flexWrap(FlexWrap.Wrap) } }) {
+                if (includeStyle) {
+                    Select(attrs = {
+                        classes("input-field"); style { width(140.px); padding(6.px, 10.px) }
+                        onChange { e ->
+                            val st = HomeLinkStyle.entries.firstOrNull { it.name == e.value } ?: lnk.style
+                            onChange(links.mapIndexed { i, x -> if (i == idx) x.copy(style = st) else x })
+                        }
+                    }) {
+                        HomeLinkStyle.entries.forEach { st ->
+                            Option(st.name, attrs = { if (st == lnk.style) attr("selected", "true") }) { Text(st.name) }
+                        }
+                    }
+                }
+                SmallIconBtn(s.homeCmsDeleteCard) {
+                    onChange(links.filterIndexed { i, _ -> i != idx })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, content: @Composable () -> Unit) {
+    Div(attrs = { style { marginBottom(14.px) } }) {
+        Label(attrs = {
+            style {
+                display(DisplayStyle.Block)
+                fontSize(0.84.cssRem)
+                fontWeight(600)
+                property("color", "var(--text-secondary)")
+                marginBottom(6.px)
+            }
+        }) { Text(label) }
+        content()
+    }
+}
+
+@Composable
+private fun SmallIconBtn(label: String, disabled: Boolean = false, onClickAction: () -> Unit) {
+    Button(attrs = {
+        classes("btn-secondary")
+        attr("type", "button")
+        if (disabled) attr("disabled", "true")
+        style { padding(4.px, 9.px); fontSize(0.76.cssRem) }
+        onClick { ev ->
+            ev.stopPropagation()
+            onClickAction()
+        }
+    }) { Text(label) }
+}

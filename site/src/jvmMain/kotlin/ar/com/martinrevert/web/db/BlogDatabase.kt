@@ -59,6 +59,9 @@ object BlogDatabase {
     private val dataSource: DataSource
         get() = dataSourceOverride ?: defaultDataSource
 
+    internal val activeDataSource: DataSource
+        get() = dataSource
+
     internal fun initSchemaForTest(ds: DataSource) = initSchema(ds)
 
     private fun initSchema(ds: DataSource) {
@@ -118,6 +121,7 @@ object BlogDatabase {
                     """.trimIndent()
                 )
             }
+            HomeDatabase.initSchemaOnConnection(conn)
         }
     }
 

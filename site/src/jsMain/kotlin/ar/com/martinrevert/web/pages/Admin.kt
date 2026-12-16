@@ -2,6 +2,7 @@ package ar.com.martinrevert.web.pages
 
 import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
+import ar.com.martinrevert.web.components.HomeCmsEditor
 import ar.com.martinrevert.web.components.PageLayout
 import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.AppStrings
@@ -32,6 +33,7 @@ fun AdminPage() {
     var saving by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("home") }
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var title by remember { mutableStateOf("") }
@@ -132,14 +134,45 @@ fun AdminPage() {
                             style { margin(12.px, 0.px, 4.px, 0.px); fontSize(2.1.cssRem) }
                         }) { Text(s.adminTitle) }
                     }
-                    Div(attrs = { style { display(DisplayStyle.Flex); gap(10.px) } }) {
-                        Button(attrs = {
-                            classes("btn-primary")
-                            attr("type", "button")
-                            onClick { resetForm() }
-                        }) { Text(s.adminNewPost) }
-                        A(href = "/blog", attrs = { classes("btn-secondary") }) { Text(s.adminViewBlog) }
+                    Div(attrs = { style { display(DisplayStyle.Flex); gap(10.px); flexWrap(FlexWrap.Wrap) } }) {
+                        if (activeTab == "blog") {
+                            Button(attrs = {
+                                classes("btn-primary")
+                                attr("type", "button")
+                                onClick { resetForm() }
+                            }) { Text(s.adminNewPost) }
+                            A(href = "/blog", attrs = { classes("btn-secondary") }) { Text(s.adminViewBlog) }
+                        } else {
+                            A(href = "/", attrs = { classes("btn-secondary") }) { Text(s.adminViewHome) }
+                        }
                     }
+                }
+
+                // CLEAR MODULE SEPARATION: HOME CMS vs BLOG & COMMENTS
+                Div(attrs = {
+                    style {
+                        display(DisplayStyle.Flex)
+                        gap(10.px)
+                        marginBottom(24.px)
+                        flexWrap(FlexWrap.Wrap)
+                    }
+                }) {
+                    Button(attrs = {
+                        classes(if (activeTab == "home") "btn-primary" else "btn-secondary")
+                        attr("type", "button")
+                        onClick {
+                            activeTab = "home"
+                            statusMsg = null
+                        }
+                    }) { Text("🏠 ${s.adminTabHome}") }
+                    Button(attrs = {
+                        classes(if (activeTab == "blog") "btn-primary" else "btn-secondary")
+                        attr("type", "button")
+                        onClick {
+                            activeTab = "blog"
+                            statusMsg = null
+                        }
+                    }) { Text("📝 ${s.adminTabBlog}") }
                 }
 
                 if (statusMsg != null) {
@@ -155,7 +188,16 @@ fun AdminPage() {
                     }) { Text(statusMsg!!) }
                 }
 
-                Div(attrs = { classes("bento-grid") }) {
+                if (activeTab == "home") {
+                    HomeCmsEditor(
+                        s = s,
+                        onStatus = { msg, err ->
+                            statusMsg = msg
+                            isError = err
+                        }
+                    )
+                } else {
+                    Div(attrs = { classes("bento-grid") }) {
                     // LEFT SIDEBAR
                     Aside(attrs = {
                         classes("glass-card", "col-span-4")
@@ -519,6 +561,7 @@ fun AdminPage() {
                     },
                     s = s
                 )
+                }
             }
         }
     }
