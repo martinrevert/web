@@ -88,8 +88,10 @@ class ModelsTest {
         assertEquals(okRes, json.decodeFromString<ApiResponse>(json.encodeToString(okRes)))
         assertEquals(errRes, json.decodeFromString<ApiResponse>(json.encodeToString(errRes)))
 
-        val chatReq = ChatRequest(sessionId = "sess-1", chatInput = "Hola Robotito")
+        val chatReq = ChatRequest(sessionId = "sess-1", chatInput = "Hola Robotito", lang = "es")
+        val chatReqDefault = ChatRequest(sessionId = "sess-2", chatInput = "Hello Robotito")
         val chatRes = ChatResponse(ok = true, reply = "Hola!")
+        assertEquals("en", chatReqDefault.lang)
         assertEquals(chatReq, json.decodeFromString<ChatRequest>(json.encodeToString(chatReq)))
         assertEquals(chatRes, json.decodeFromString<ChatResponse>(json.encodeToString(chatRes)))
     }

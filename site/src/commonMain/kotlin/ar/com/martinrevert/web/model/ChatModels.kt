@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ChatRequest(
     val sessionId: String,
-    val chatInput: String
+    val chatInput: String,
+    val lang: String = "en"
 )
 
 @Serializable

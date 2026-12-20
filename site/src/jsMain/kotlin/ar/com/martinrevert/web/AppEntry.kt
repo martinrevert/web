@@ -11,6 +11,7 @@ import com.varabyte.kobweb.silk.theme.colors.ColorMode
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.jetbrains.compose.web.dom.Div
+import org.w3c.dom.events.Event
 
 private const val THEME_STORAGE_KEY = "mr_theme"
 
@@ -41,6 +42,17 @@ fun AppEntry(content: @Composable () -> Unit) {
         }
         LaunchedEffect(langState.value) {
             AppI18n.syncHtmlLang()
+        }
+        DisposableEffect(Unit) {
+            val onLanguageChange: (Event) -> Unit = {
+                if (!AppI18n.hasManualLangPreference()) {
+                    langState.value = AppI18n.syncToDeviceLang()
+                }
+            }
+            window.addEventListener("languagechange", onLanguageChange)
+            onDispose {
+                window.removeEventListener("languagechange", onLanguageChange)
+            }
         }
         LaunchedEffect(Unit) {
             pushGtmPageView()

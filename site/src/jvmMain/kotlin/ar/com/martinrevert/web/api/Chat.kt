@@ -58,7 +58,8 @@ suspend fun chat(ctx: ApiContext) {
                 return
             }
 
-        val n8nPayload = """{"action":"sendMessage","sessionId":${chatJson.encodeToString(req.sessionId)},"chatInput":${chatJson.encodeToString(req.chatInput)}}"""
+        val normalizedLang = normalizeChatLang(req.lang)
+        val n8nPayload = """{"action":"sendMessage","sessionId":${chatJson.encodeToString(req.sessionId)},"chatInput":${chatJson.encodeToString(req.chatInput)},"metadata":{"lang":${chatJson.encodeToString(normalizedLang)}}}"""
 
         val httpReq = HttpRequest.newBuilder()
             .uri(URI.create(webhookUrl))
@@ -87,6 +88,13 @@ suspend fun chat(ctx: ApiContext) {
             "application/json"
         )
     }
+}
+
+private val supportedChatLangs = setOf("en", "es", "de", "fr", "pt", "it", "zh", "ja")
+
+internal fun normalizeChatLang(raw: String?): String {
+    val primary = raw?.trim()?.lowercase()?.substringBefore("-")?.substringBefore("_").orEmpty()
+    return if (primary in supportedChatLangs) primary else "en"
 }
 
 internal fun extractReply(body: String): String {

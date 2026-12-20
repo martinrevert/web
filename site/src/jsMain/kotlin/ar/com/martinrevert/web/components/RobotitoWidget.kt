@@ -33,7 +33,8 @@ private fun getOrCreateSessionId(): String {
 
 @Composable
 fun RobotitoChatBox() {
-    val s = AppI18n.stringsFor(LocalAppLangState.current.value)
+    val currentLang = LocalAppLangState.current.value
+    val s = AppI18n.stringsFor(currentLang)
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -46,10 +47,11 @@ fun RobotitoChatBox() {
         messages = messages + ChatMsg(isUser = true, text = clean)
         input = ""
         sending = true
+        val activeLangCode = currentLang.code
         scope.launch {
             val reply = runCatching {
                 val headers = Headers().apply { append("Content-Type", "application/json") }
-                val payload = widgetJson.encodeToString(ChatRequest(sessionId, clean))
+                val payload = widgetJson.encodeToString(ChatRequest(sessionId, clean, activeLangCode))
                 val res = window.fetch("/api/chat", RequestInit(method = "POST", headers = headers, body = payload)).await()
                 val text = res.text().await()
                 val parsed = widgetJson.decodeFromString<ChatResponse>(text)

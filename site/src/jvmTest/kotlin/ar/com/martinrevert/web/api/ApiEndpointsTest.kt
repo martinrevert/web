@@ -222,9 +222,11 @@ class ApiEndpointsTest {
         chat(noWebhookCtx)
         assertEquals(503, noWebhookCtx.res.status)
 
-        // Upstream 200 OK
-        val (okServer, okUrl) = TestSupport.startStubServer("/chat") {
-            200 to """{"output":"¡Hola! Soy Robotito."}"""
+        // Upstream 200 OK (and verify metadata.lang is forwarded to n8n)
+        var capturedBody = ""
+        val (okServer, okUrl) = TestSupport.startStubServer("/chat") { reqBody ->
+            capturedBody = reqBody
+            200 to """{"output":"Hello! I am Robotito."}"""
         }
         val (errServer, errUrl) = TestSupport.startStubServer("/chat-err") {
             500 to "Upstream failure"
@@ -233,13 +235,14 @@ class ApiEndpointsTest {
             chatWebhookUrlProvider = { okUrl }
             val okCtx = TestSupport.apiContext(
                 method = HttpMethod.POST,
-                bodyText = json.encodeToString(ChatRequest("s1", "Hola"))
+                bodyText = json.encodeToString(ChatRequest("s1", "Hello", "en-US"))
             )
             chat(okCtx)
             assertEquals(200, okCtx.res.status)
             val okResp = json.decodeFromString<ChatResponse>(okCtx.res.body!!.text())
             assertTrue(okResp.ok)
-            assertEquals("¡Hola! Soy Robotito.", okResp.reply)
+            assertEquals("Hello! I am Robotito.", okResp.reply)
+            assertTrue(capturedBody.contains(""""metadata":{"lang":"en"}"""), "Expected metadata.lang in $capturedBody")
 
             // Upstream 500 -> 502
             chatWebhookUrlProvider = { errUrl }
@@ -258,6 +261,17 @@ class ApiEndpointsTest {
             okServer.stop(0)
             errServer.stop(0)
         }
+    }
+
+    @Test
+    fun normalizeChatLangHandlesLocalesAndFallbacks() {
+        assertEquals("es", normalizeChatLang("es-AR"))
+        assertEquals("en", normalizeChatLang("en_US"))
+        assertEquals("ja", normalizeChatLang("JA-jp"))
+        assertEquals("zh", normalizeChatLang("zh-Hans"))
+        assertEquals("en", normalizeChatLang("ko"))
+        assertEquals("en", normalizeChatLang("   "))
+        assertEquals("en", normalizeChatLang(null))
     }
 
     @Test

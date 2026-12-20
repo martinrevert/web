@@ -25,10 +25,7 @@ enum class Lang(val code: String, val nativeLabel: String) {
     }
 }
 
-fun detectDeviceLang(): Lang {
-    val saved = runCatching { window.localStorage.getItem(LANG_STORAGE_KEY) }.getOrNull()
-    Lang.fromCode(saved)?.let { return it }
-
+fun detectBrowserLang(): Lang {
     val navLangs = runCatching {
         val langs = window.navigator.languages
         buildList {
@@ -45,6 +42,12 @@ fun detectDeviceLang(): Lang {
     return Lang.EN
 }
 
+fun detectDeviceLang(): Lang {
+    val saved = runCatching { window.localStorage.getItem(LANG_STORAGE_KEY) }.getOrNull()
+    Lang.fromCode(saved)?.let { return it }
+    return detectBrowserLang()
+}
+
 val LocalAppLangState = compositionLocalOf<MutableState<Lang>> {
     mutableStateOf(Lang.EN)
 }
@@ -52,6 +55,18 @@ val LocalAppLangState = compositionLocalOf<MutableState<Lang>> {
 object AppI18n {
     var currentLang: Lang = detectDeviceLang()
         private set
+
+    fun hasManualLangPreference(): Boolean {
+        val saved = runCatching { window.localStorage.getItem(LANG_STORAGE_KEY) }.getOrNull()
+        return Lang.fromCode(saved) != null
+    }
+
+    fun syncToDeviceLang(): Lang {
+        val detected = detectBrowserLang()
+        currentLang = detected
+        document.documentElement?.setAttribute("lang", detected.code)
+        return detected
+    }
 
     fun selectLang(lang: Lang) {
         currentLang = lang
