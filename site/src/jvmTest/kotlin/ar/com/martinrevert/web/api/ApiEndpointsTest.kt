@@ -31,6 +31,9 @@ class ApiEndpointsTest {
         BlogDatabase.dataSourceOverride = TestSupport.createH2DataSource()
         PostTranslator.webhookUrlProvider = { null }
         chatWebhookUrlProvider = { null }
+        chatWebhookAuthProvider = { null }
+        chatClock = { System.currentTimeMillis() }
+        resetChatGuardsForTest()
     }
 
     @AfterTest
@@ -38,6 +41,13 @@ class ApiEndpointsTest {
         BlogDatabase.dataSourceOverride = null
         PostTranslator.webhookUrlProvider = { System.getenv("N8N_TRANSLATE_WEBHOOK_URL") }
         chatWebhookUrlProvider = { System.getenv("N8N_CHAT_WEBHOOK_URL") }
+        chatWebhookAuthProvider = {
+            val user = System.getenv("N8N_CHAT_BASIC_AUTH_USER")?.trim().orEmpty()
+            val pass = System.getenv("N8N_CHAT_BASIC_AUTH_PASS")?.trim().orEmpty()
+            if (user.isNotEmpty() && pass.isNotEmpty()) user to pass else null
+        }
+        chatClock = { System.currentTimeMillis() }
+        resetChatGuardsForTest()
     }
 
     @Test
@@ -209,33 +219,60 @@ class ApiEndpointsTest {
         // Blank message -> 400
         val blankCtx = TestSupport.apiContext(
             method = HttpMethod.POST,
-            bodyText = json.encodeToString(ChatRequest("s1", "   "))
+            bodyText = json.encodeToString(ChatRequest("sess-1", "   "))
         )
         chat(blankCtx)
         assertEquals(400, blankCtx.res.status)
 
+        // Invalid session ID -> 400
+        val badSessionCtx = TestSupport.apiContext(
+            method = HttpMethod.POST,
+            bodyText = json.encodeToString(ChatRequest("bad session!", "Hola"))
+        )
+        chat(badSessionCtx)
+        assertEquals(400, badSessionCtx.res.status)
+
+        // Too long message (>800 chars) -> 400
+        val longMsgCtx = TestSupport.apiContext(
+            method = HttpMethod.POST,
+            bodyText = json.encodeToString(ChatRequest("sess-1", "a".repeat(MAX_CHAT_INPUT_LENGTH + 1), "es"))
+        )
+        chat(longMsgCtx)
+        assertEquals(400, longMsgCtx.res.status)
+        assertTrue(longMsgCtx.res.body!!.text().contains("800"))
+
         // Missing webhook -> 503
         val noWebhookCtx = TestSupport.apiContext(
             method = HttpMethod.POST,
-            bodyText = json.encodeToString(ChatRequest("s1", "Hola"))
+            bodyText = json.encodeToString(ChatRequest("sess-1", "Hola"))
         )
         chat(noWebhookCtx)
         assertEquals(503, noWebhookCtx.res.status)
 
-        // Upstream 200 OK (and verify metadata.lang is forwarded to n8n)
+        // Upstream 200 OK (and verify metadata.lang + Basic Auth header forwarded to n8n)
         var capturedBody = ""
-        val (okServer, okUrl) = TestSupport.startStubServer("/chat") { reqBody ->
-            capturedBody = reqBody
-            200 to """{"output":"Hello! I am Robotito."}"""
+        var capturedAuth = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat") { exchange ->
+            capturedBody = exchange.requestBody.bufferedReader().readText()
+            capturedAuth = exchange.requestHeaders.getFirst("Authorization") ?: ""
+            val bytes = """{"output":"Hello! I am Robotito."}""".toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
         }
+        server.start()
+        val okUrl = "http://127.0.0.1:${server.address.port}/chat"
         val (errServer, errUrl) = TestSupport.startStubServer("/chat-err") {
             500 to "Upstream failure"
         }
         try {
             chatWebhookUrlProvider = { okUrl }
+            chatWebhookAuthProvider = { "robotito" to "s3cr3t" }
             val okCtx = TestSupport.apiContext(
                 method = HttpMethod.POST,
-                bodyText = json.encodeToString(ChatRequest("s1", "Hello", "en-US"))
+                headers = mapOf("CF-Connecting-IP" to listOf("203.0.113.10")),
+                bodyText = json.encodeToString(ChatRequest("sess-2", "Hello", "en-US"))
             )
             chat(okCtx)
             assertEquals(200, okCtx.res.status)
@@ -243,12 +280,14 @@ class ApiEndpointsTest {
             assertTrue(okResp.ok)
             assertEquals("Hello! I am Robotito.", okResp.reply)
             assertTrue(capturedBody.contains(""""metadata":{"lang":"en"}"""), "Expected metadata.lang in $capturedBody")
+            assertTrue(capturedAuth.startsWith("Basic "), "Expected Basic Auth header, got '$capturedAuth'")
 
             // Upstream 500 -> 502
             chatWebhookUrlProvider = { errUrl }
             val badGatewayCtx = TestSupport.apiContext(
                 method = HttpMethod.POST,
-                bodyText = json.encodeToString(ChatRequest("s1", "Hola"))
+                headers = mapOf("X-Forwarded-For" to listOf("203.0.113.20, 10.0.0.1")),
+                bodyText = json.encodeToString(ChatRequest("sess-3", "Hola"))
             )
             chat(badGatewayCtx)
             assertEquals(502, badGatewayCtx.res.status)
@@ -258,8 +297,84 @@ class ApiEndpointsTest {
             chat(badReqCtx)
             assertEquals(500, badReqCtx.res.status)
         } finally {
-            okServer.stop(0)
+            server.stop(0)
             errServer.stop(0)
+        }
+    }
+
+    @Test
+    fun chatEndpointEnforcesRateLimitAndFifteenTurnLimit() = runTest {
+        var now = 1_000_000L
+        chatClock = { now }
+        val (okServer, okUrl) = TestSupport.startStubServer("/chat-turns") {
+            200 to """{"output":"ok"}"""
+        }
+        try {
+            chatWebhookUrlProvider = { okUrl }
+            // Rate limit: 10 requests in same minute succeed, 11th returns 429
+            repeat(RATE_LIMIT_MAX_REQUESTS) { idx ->
+                val ctx = TestSupport.apiContext(
+                    method = HttpMethod.POST,
+                    headers = mapOf("CF-Connecting-IP" to listOf("198.51.100.1")),
+                    bodyText = json.encodeToString(ChatRequest("rate-sess-$idx", "Hi", "en"))
+                )
+                chat(ctx)
+                assertEquals(200, ctx.res.status)
+            }
+            val limitedCtx = TestSupport.apiContext(
+                method = HttpMethod.POST,
+                headers = mapOf("CF-Connecting-IP" to listOf("198.51.100.1")),
+                bodyText = json.encodeToString(ChatRequest("rate-sess-over", "Hi", "es"))
+            )
+            chat(limitedCtx)
+            assertEquals(429, limitedCtx.res.status)
+
+            // Session turn limit: 15 turns allowed, 16th returns polite 200 without calling n8n
+            repeat(MAX_SESSION_TURNS) { idx ->
+                now += RATE_LIMIT_WINDOW_MS + 1_000L
+                val ctx = TestSupport.apiContext(
+                    method = HttpMethod.POST,
+                    headers = mapOf("CF-Connecting-IP" to listOf("198.51.100.2")),
+                    bodyText = json.encodeToString(ChatRequest("turn-sess-1", "Msg $idx", "es"))
+                )
+                chat(ctx)
+                assertEquals(200, ctx.res.status)
+                assertEquals("ok", json.decodeFromString<ChatResponse>(ctx.res.body!!.text()).reply)
+            }
+            now += RATE_LIMIT_WINDOW_MS + 1_000L
+            val overTurnCtx = TestSupport.apiContext(
+                method = HttpMethod.POST,
+                headers = mapOf("CF-Connecting-IP" to listOf("198.51.100.2")),
+                bodyText = json.encodeToString(ChatRequest("turn-sess-1", "Msg 16", "es"))
+            )
+            chat(overTurnCtx)
+            assertEquals(200, overTurnCtx.res.status)
+            val overResp = json.decodeFromString<ChatResponse>(overTurnCtx.res.body!!.text())
+            assertTrue(overResp.ok)
+            assertTrue(overResp.reply.contains("15"))
+
+            // After 24h TTL expires, the session resets cleanly
+            now += 25 * 60 * 60 * 1000L
+            val afterTtlCtx = TestSupport.apiContext(
+                method = HttpMethod.POST,
+                headers = mapOf("CF-Connecting-IP" to listOf("198.51.100.2")),
+                bodyText = json.encodeToString(ChatRequest("turn-sess-1", "Fresh session", "es"))
+            )
+            chat(afterTtlCtx)
+            assertEquals(200, afterTtlCtx.res.status)
+            assertEquals("ok", json.decodeFromString<ChatResponse>(afterTtlCtx.res.body!!.text()).reply)
+        } finally {
+            okServer.stop(0)
+        }
+    }
+
+    @Test
+    fun chatLocalizedMessagesCoverAllEightLanguages() {
+        val langs = listOf("en", "es", "de", "fr", "pt", "it", "zh", "ja", "unknown")
+        for (lang in langs) {
+            assertTrue(chatMessageTooLong(lang).isNotBlank())
+            assertTrue(chatRateLimited(lang).isNotBlank())
+            assertTrue(chatTurnLimitReached(lang).contains("15"))
         }
     }
 

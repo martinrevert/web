@@ -151,6 +151,7 @@ fun RobotitoChatBox() {
             Input(type = InputType.Text, attrs = {
                 classes("input-field")
                 placeholder(s.robotitoPlaceholder)
+                attr("maxlength", "800")
                 value(input)
                 style { padding(11.px, 14.px); fontSize(0.92.cssRem) }
                 onInput { input = it.value }
