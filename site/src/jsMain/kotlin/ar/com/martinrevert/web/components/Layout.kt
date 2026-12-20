@@ -271,10 +271,19 @@ fun SiteFooter(config: HomeFooterConfig? = null) {
                     }
                 }) {
                     foot.links.forEach { link ->
-                        A(href = link.href.ifBlank { "#" }, attrs = {
+                        val href = link.href.ifBlank { "#" }
+                        val isLlmsLink = href.trim().endsWith("/llms.txt", ignoreCase = true)
+                        A(href = href, attrs = {
+                            if (isLlmsLink) {
+                                classes("llms-crawler-link")
+                                attr("aria-hidden", "true")
+                                attr("tabindex", "-1")
+                                attr("rel", if (link.openInNewTab) "nofollow noopener noreferrer" else "nofollow")
+                            } else if (link.openInNewTab) {
+                                attr("rel", "noopener noreferrer")
+                            }
                             if (link.openInNewTab) {
                                 attr("target", "_blank")
-                                attr("rel", "noopener noreferrer")
                             }
                         }) { Text(link.label) }
                     }

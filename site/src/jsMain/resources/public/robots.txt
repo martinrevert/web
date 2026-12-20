@@ -2,26 +2,42 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /api/admin
+Disallow: /llms.txt
 
-# AI Crawlers welcome on public content
+# AI Crawlers welcome on public content and llms.txt
 User-agent: GPTBot
 Allow: /
+Allow: /llms.txt
 Disallow: /admin
 
 User-agent: ChatGPT-User
 Allow: /
+Allow: /llms.txt
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
 Disallow: /admin
 
 User-agent: ClaudeBot
 Allow: /
+Allow: /llms.txt
+Disallow: /admin
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /llms.txt
 Disallow: /admin
 
 User-agent: PerplexityBot
 Allow: /
+Allow: /llms.txt
 Disallow: /admin
 
 User-agent: Google-Extended
 Allow: /
+Allow: /llms.txt
 Disallow: /admin
 
 Sitemap: https://martinrevert.com.ar/api/sitemap

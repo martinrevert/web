@@ -21,6 +21,8 @@ class PublicAssetsValidationTest {
     fun robotsTxtHasSitemapAndNoInvalidDirectives() {
         val content = File(publicDir, "robots.txt").readText()
         assertTrue(content.contains("User-agent: *"))
+        assertTrue(content.contains("Disallow: /llms.txt"))
+        assertTrue(content.contains("Allow: /llms.txt"))
         assertTrue(content.contains("Sitemap: https://martinrevert.com.ar/api/sitemap"))
         assertFalse(content.contains("Agentmap:"), "Agentmap is not a valid robots.txt directive")
     }
