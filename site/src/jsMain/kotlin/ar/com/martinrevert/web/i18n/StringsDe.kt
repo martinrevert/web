@@ -208,5 +208,7 @@ val StringsDe = AppStrings(
     homeCmsFooterBrandLabel = "Markentitel",
     homeCmsFooterTaglineLabel = "Slogan / Beschreibung",
     homeCmsFooterCopyrightLabel = "Copyright (optional)",
-    homeCmsOpenNewTabLabel = "Neuer Tab"
+    homeCmsOpenNewTabLabel = "Neuer Tab",
+    homeCmsBlogHeaderTitle = "Blog-Kopfzeile",
+    adminEditBlogHeader = "Blog-Kopfzeile bearbeiten"
 )

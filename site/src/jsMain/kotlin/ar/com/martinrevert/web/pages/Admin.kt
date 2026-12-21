@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
 import ar.com.martinrevert.web.components.HomeCmsEditor
 import ar.com.martinrevert.web.components.PageLayout
+import ar.com.martinrevert.web.components.SECTION_BLOG_HEADER
 import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.AppStrings
 import ar.com.martinrevert.web.i18n.LocalAppLangState
@@ -36,6 +37,7 @@ fun AdminPage() {
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf("home") }
+    var homeInitialSection by remember { mutableStateOf("hero") }
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var title by remember { mutableStateOf("") }
@@ -143,6 +145,15 @@ fun AdminPage() {
                                 attr("type", "button")
                                 onClick { resetForm() }
                             }) { Text(s.adminNewPost) }
+                            Button(attrs = {
+                                classes("btn-secondary")
+                                attr("type", "button")
+                                onClick {
+                                    homeInitialSection = SECTION_BLOG_HEADER
+                                    activeTab = "home"
+                                    statusMsg = null
+                                }
+                            }) { Text("✏️ ${s.adminEditBlogHeader}") }
                             A(href = "/blog", attrs = { classes("btn-secondary") }) { Text(s.adminViewBlog) }
                         } else {
                             A(href = "/", attrs = { classes("btn-secondary") }) { Text(s.adminViewHome) }
@@ -163,6 +174,7 @@ fun AdminPage() {
                         classes(if (activeTab == "home") "btn-primary" else "btn-secondary")
                         attr("type", "button")
                         onClick {
+                            if (activeTab != "home") homeInitialSection = "hero"
                             activeTab = "home"
                             statusMsg = null
                         }
@@ -193,6 +205,7 @@ fun AdminPage() {
                 if (activeTab == "home") {
                     HomeCmsEditor(
                         s = s,
+                        initialSectionId = homeInitialSection,
                         onStatus = { msg, err ->
                             statusMsg = msg
                             isError = err

@@ -276,6 +276,14 @@ object HomeTranslator {
             addLinks("footer", foot.links)
         }
 
+        config.blogHeader?.let { bh ->
+            addIfNotBlank("blogHeader.pill", bh.pill)
+            addIfNotBlank("blogHeader.titlePrefix", bh.titlePrefix)
+            addIfNotBlank("blogHeader.titleGradient", bh.titleGradient)
+            addIfNotBlank("blogHeader.subtitle", bh.subtitle)
+            addLinks("blogHeader", bh.ctas)
+        }
+
         config.sections.forEachIndexed { sIdx, sec ->
             val sp = "sec.${stableKey(sec.id, sIdx)}"
             addIfNotBlank("$sp.title", sec.title)
@@ -370,6 +378,15 @@ object HomeTranslator {
                     tagline = t("footer.tagline", foot.tagline),
                     copyright = t("footer.copyright", foot.copyright),
                     links = translateLinks("footer", foot.links)
+                )
+            },
+            blogHeader = base.blogHeader?.let { bh ->
+                bh.copy(
+                    pill = t("blogHeader.pill", bh.pill),
+                    titlePrefix = t("blogHeader.titlePrefix", bh.titlePrefix),
+                    titleGradient = t("blogHeader.titleGradient", bh.titleGradient),
+                    subtitle = t("blogHeader.subtitle", bh.subtitle),
+                    ctas = translateLinks("blogHeader", bh.ctas)
                 )
             },
             sections = base.sections.mapIndexed { sIdx, sec ->

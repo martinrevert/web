@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import ar.com.martinrevert.web.i18n.AppStrings
 import ar.com.martinrevert.web.model.BlogPost
+import ar.com.martinrevert.web.model.HomeBlogHeaderConfig
 import ar.com.martinrevert.web.model.HomeCardConfig
 import ar.com.martinrevert.web.model.HomeCardType
 import ar.com.martinrevert.web.model.HomeContactConfig
@@ -29,6 +30,73 @@ private fun rowSpanClass(rowSpan: Int): String = if (rowSpan >= 2) "row-span-2" 
 
 private fun isCjkChar(c: Char): Boolean =
     c in '\u4E00'..'\u9FFF' || c in '\u3040'..'\u309F' || c in '\u30A0'..'\u30FF'
+
+@Composable
+fun BlogHeaderRenderer(header: HomeBlogHeaderConfig) {
+    if (!header.visible) return
+
+    if (header.pill.isNotBlank()) {
+        Span(attrs = { classes("pill") }) { Text(header.pill) }
+    }
+
+    if (header.titlePrefix.isNotBlank() || header.titleGradient.isNotBlank()) {
+        val h1Bottom = if (header.subtitle.isNotBlank() || header.ctas.isNotEmpty()) 10.px else 24.px
+        H1(attrs = {
+            classes("font-display")
+            style {
+                property("font-size", "clamp(2.1rem, 5vw, 3.2rem)")
+                margin(if (header.pill.isNotBlank()) 16.px else 0.px, 0.px, h1Bottom, 0.px)
+            }
+        }) {
+            val prefix = header.titlePrefix
+            val gradient = header.titleGradient
+            val needsSpace = prefix.isNotBlank() &&
+                gradient.isNotBlank() &&
+                !prefix.last().isWhitespace() &&
+                !gradient.first().isWhitespace() &&
+                !(isCjkChar(prefix.last()) && isCjkChar(gradient.first()))
+            Text(if (needsSpace) "$prefix " else prefix)
+            if (gradient.isNotBlank()) {
+                Span(attrs = { classes("gradient-text") }) { Text(gradient) }
+            }
+        }
+    }
+
+    if (header.subtitle.isNotBlank()) {
+        P(attrs = {
+            style {
+                property("color", "var(--text-secondary)")
+                maxWidth(620.px)
+                margin(0.px, 0.px, if (header.ctas.isNotEmpty()) 18.px else 28.px, 0.px)
+            }
+        }) { Text(header.subtitle) }
+    }
+
+    if (header.ctas.isNotEmpty()) {
+        Div(attrs = {
+            style {
+                display(DisplayStyle.Flex)
+                flexWrap(FlexWrap.Wrap)
+                gap(12.px)
+                marginBottom(28.px)
+            }
+        }) {
+            header.ctas.forEach { cta ->
+                val btnClass = when (cta.style) {
+                    HomeLinkStyle.PRIMARY -> "btn-primary"
+                    HomeLinkStyle.SECONDARY, HomeLinkStyle.SUBTLE -> "btn-secondary"
+                }
+                A(href = cta.href.ifBlank { "#" }, attrs = {
+                    classes(btnClass)
+                    if (cta.openInNewTab) {
+                        attr("target", "_blank")
+                        attr("rel", "noopener noreferrer")
+                    }
+                }) { Text(cta.label) }
+            }
+        }
+    }
+}
 
 @Composable
 fun HomeRenderer(

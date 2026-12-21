@@ -155,12 +155,23 @@ data class HomeFooterConfig(
 )
 
 @Serializable
+data class HomeBlogHeaderConfig(
+    val visible: Boolean = true,
+    val pill: String = "",
+    val titlePrefix: String = "",
+    val titleGradient: String = "",
+    val subtitle: String = "",
+    val ctas: List<HomeLinkItem> = emptyList()
+)
+
+@Serializable
 data class HomePageConfig(
     val version: Int = 1,
     val updatedAt: String = "",
     val isDefaultSeed: Boolean = false,
     val navbar: HomeNavbarConfig? = null,
     val footer: HomeFooterConfig? = null,
+    val blogHeader: HomeBlogHeaderConfig? = null,
     val sections: List<HomeSectionConfig> = emptyList()
 )
 
@@ -241,10 +252,20 @@ object HomeConfigDefaults {
         )
     )
 
+    fun defaultBlogHeaderSpanish(): HomeBlogHeaderConfig = HomeBlogHeaderConfig(
+        visible = true,
+        pill = "Blog Técnico",
+        titlePrefix = "Artículos, notas y ",
+        titleGradient = "arquitectura",
+        subtitle = "Publicaciones dinámicas multilingües almacenadas en MariaDB sobre Kotlin, Android, Java 25, producto e infraestructura.",
+        ctas = emptyList()
+    )
+
     fun defaultSpanish(): HomePageConfig = HomePageConfig(
         version = 1,
         navbar = defaultNavbarSpanish(),
         footer = defaultFooterSpanish(),
+        blogHeader = defaultBlogHeaderSpanish(),
         sections = listOf(
             HomeSectionConfig(
                 id = "hero",

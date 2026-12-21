@@ -208,5 +208,7 @@ val StringsZh = AppStrings(
     homeCmsFooterBrandLabel = "品牌标题",
     homeCmsFooterTaglineLabel = "标语 / 描述",
     homeCmsFooterCopyrightLabel = "版权信息（可选）",
-    homeCmsOpenNewTabLabel = "新标签页打开"
+    homeCmsOpenNewTabLabel = "新标签页打开",
+    homeCmsBlogHeaderTitle = "博客页眉",
+    adminEditBlogHeader = "编辑博客页眉"
 )

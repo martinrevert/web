@@ -14,6 +14,7 @@ import org.jetbrains.compose.web.dom.*
 
 private const val SECTION_NAVBAR = "__navbar__"
 private const val SECTION_FOOTER = "__footer__"
+internal const val SECTION_BLOG_HEADER = "__blog_header__"
 
 private val ALL_LANGS = listOf("es", "en", "de", "fr", "pt", "it", "zh", "ja")
 private val COL_SPANS = listOf(3, 4, 5, 6, 7, 8, 9, 10, 12)
@@ -21,6 +22,7 @@ private val COL_SPANS = listOf(3, 4, 5, 6, 7, 8, 9, 10, 12)
 @Composable
 fun HomeCmsEditor(
     s: AppStrings,
+    initialSectionId: String = "hero",
     onStatus: (message: String, isError: Boolean) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -28,7 +30,7 @@ fun HomeCmsEditor(
     var draftConfig by remember { mutableStateOf(HomeConfigDefaults.defaultSpanish()) }
     var draftTranslations by remember { mutableStateOf<Map<String, HomePageConfig>>(emptyMap()) }
     var editingLang by remember { mutableStateOf("es") }
-    var selectedSectionId by remember { mutableStateOf("hero") }
+    var selectedSectionId by remember(initialSectionId) { mutableStateOf(initialSectionId) }
     var selectedCardId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var busyAction by remember { mutableStateOf<String?>(null) }
@@ -45,7 +47,11 @@ fun HomeCmsEditor(
         adminState = state
         draftConfig = state.draft
         draftTranslations = state.draftTranslations
-        if (selectedSectionId != SECTION_NAVBAR && selectedSectionId != SECTION_FOOTER && state.draft.sections.none { it.id == selectedSectionId }) {
+        if (selectedSectionId != SECTION_NAVBAR &&
+            selectedSectionId != SECTION_FOOTER &&
+            selectedSectionId != SECTION_BLOG_HEADER &&
+            state.draft.sections.none { it.id == selectedSectionId }
+        ) {
             selectedSectionId = state.draft.sections.firstOrNull()?.id ?: "hero"
         }
     }
@@ -304,12 +310,22 @@ fun HomeCmsEditor(
                 }
             }) {
                 SiteHeader(previewConfig.navbar)
-                HomeRenderer(
-                    config = previewConfig,
-                    recentPosts = previewPosts,
-                    postsLoading = false,
-                    s = s
-                )
+                if (selectedSectionId == SECTION_BLOG_HEADER) {
+                    Section(attrs = { classes("section") }) {
+                        Div(attrs = { classes("container") }) {
+                            BlogHeaderRenderer(
+                                previewConfig.blogHeader ?: HomeConfigDefaults.defaultBlogHeaderSpanish()
+                            )
+                        }
+                    }
+                } else {
+                    HomeRenderer(
+                        config = previewConfig,
+                        recentPosts = previewPosts,
+                        postsLoading = false,
+                        s = s
+                    )
+                }
                 SiteFooter(previewConfig.footer)
             }
         }
@@ -332,6 +348,7 @@ fun HomeCmsEditor(
                 val sortedSections = activeConfig().sections.sortedBy { it.order }
                 val navCfg = activeConfig().navbar ?: HomeConfigDefaults.defaultNavbarSpanish()
                 val footCfg = activeConfig().footer ?: HomeConfigDefaults.defaultFooterSpanish()
+                val blogHeaderCfg = activeConfig().blogHeader ?: HomeConfigDefaults.defaultBlogHeaderSpanish()
                 Div(attrs = { style { display(DisplayStyle.Flex); flexDirection(FlexDirection.Column); gap(8.px) } }) {
                     // NAVBAR ENTRY
                     ChromeSidebarItem(
@@ -412,6 +429,22 @@ fun HomeCmsEditor(
                             updateActiveConfig { cfg ->
                                 val cur = cfg.footer ?: HomeConfigDefaults.defaultFooterSpanish()
                                 cfg.copy(footer = cur.copy(visible = !cur.visible))
+                            }
+                        }
+                    )
+
+                    // BLOG HEADER ENTRY
+                    ChromeSidebarItem(
+                        title = "📰 ${s.homeCmsBlogHeaderTitle}",
+                        visible = blogHeaderCfg.visible,
+                        selected = selectedSectionId == SECTION_BLOG_HEADER,
+                        canToggle = editingLang == "es",
+                        s = s,
+                        onSelect = { selectedSectionId = SECTION_BLOG_HEADER },
+                        onToggle = {
+                            updateActiveConfig { cfg ->
+                                val cur = cfg.blogHeader ?: HomeConfigDefaults.defaultBlogHeaderSpanish()
+                                cfg.copy(blogHeader = cur.copy(visible = !cur.visible))
                             }
                         }
                     )
@@ -527,6 +560,15 @@ fun HomeCmsEditor(
                     key(editingLang) {
                         FooterSectionEditor(foot, editingLang == "es", s) { updatedFoot ->
                             updateActiveConfig { it.copy(footer = updatedFoot) }
+                        }
+                    }
+                }
+
+                SECTION_BLOG_HEADER -> {
+                    val bh = currentCfg.blogHeader ?: HomeConfigDefaults.defaultBlogHeaderSpanish()
+                    key(editingLang) {
+                        BlogHeaderSectionEditor(bh, editingLang == "es", s) { updatedBh ->
+                            updateActiveConfig { it.copy(blogHeader = updatedBh) }
                         }
                     }
                 }
@@ -1477,6 +1519,103 @@ private fun FooterSectionEditor(
 
     LinksListEditor(foot.links, s, includeStyle = false) { newLinks ->
         onChange(foot.copy(links = newLinks))
+    }
+}
+
+@Composable
+private fun BlogHeaderSectionEditor(
+    header: HomeBlogHeaderConfig,
+    isBaseLang: Boolean,
+    s: AppStrings,
+    onChange: (HomeBlogHeaderConfig) -> Unit
+) {
+    Div(attrs = {
+        style {
+            display(DisplayStyle.Flex)
+            justifyContent(JustifyContent.SpaceBetween)
+            alignItems(AlignItems.Center)
+            flexWrap(FlexWrap.Wrap)
+            gap(12.px)
+            marginBottom(20.px)
+            paddingBottom(14.px)
+            property("border-bottom", "1px solid var(--glass-border)")
+        }
+    }) {
+        H2(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.3.cssRem) } }) {
+            Text(s.homeCmsBlogHeaderTitle)
+        }
+        if (isBaseLang) {
+            Label(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(8.px); cursor("pointer") } }) {
+                Input(InputType.Checkbox, attrs = {
+                    checked(header.visible)
+                    onChange { onChange(header.copy(visible = it.value)) }
+                })
+                Text(s.homeCmsVisibleLabel)
+            }
+        }
+    }
+
+    Field(s.homeCmsPillLabel) {
+        Input(InputType.Text, attrs = {
+            classes("input-field"); value(header.pill)
+            onInput { onChange(header.copy(pill = it.value)) }
+        })
+    }
+
+    Div(attrs = { classes("bento-grid") }) {
+        Div(attrs = { classes("col-span-6") }) {
+            Field(s.homeCmsTitleLabel) {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(header.titlePrefix)
+                    onInput { onChange(header.copy(titlePrefix = it.value)) }
+                })
+            }
+        }
+        Div(attrs = { classes("col-span-6") }) {
+            Field("${s.homeCmsTitleLabel} (Gradient)") {
+                Input(InputType.Text, attrs = {
+                    classes("input-field"); value(header.titleGradient)
+                    onInput { onChange(header.copy(titleGradient = it.value)) }
+                })
+            }
+        }
+    }
+
+    Field(s.homeCmsSubtitleLabel) {
+        TextArea(attrs = {
+            classes("input-field"); attr("rows", "3"); value(header.subtitle)
+            onInput { onChange(header.copy(subtitle = it.value)) }
+        })
+    }
+
+    LinksListEditor(header.ctas, s, includeStyle = true) { newCtas ->
+        onChange(header.copy(ctas = newCtas))
+    }
+
+    Div(attrs = {
+        style {
+            marginTop(20.px)
+            padding(20.px)
+            borderRadius(14.px)
+            property("background", "var(--bg-elevated)")
+            property("border", "1px solid var(--glass-border)")
+        }
+    }) {
+        Div(attrs = {
+            classes("font-mono")
+            style {
+                fontSize(0.75.cssRem)
+                property("color", "var(--text-muted)")
+                marginBottom(12.px)
+            }
+        }) { Text("/blog/ — ${s.adminPreviewShow}") }
+        if (header.visible) {
+            BlogHeaderRenderer(header)
+        } else {
+            P(attrs = { style { margin(0.px); property("color", "var(--warning)"); fontSize(0.88.cssRem) } }) {
+                Text(s.homeCmsHiddenLabel)
+            }
+        }
     }
 }
 

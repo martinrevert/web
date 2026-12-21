@@ -316,5 +316,7 @@ data class AppStrings(
     val homeCmsFooterBrandLabel: String,
     val homeCmsFooterTaglineLabel: String,
     val homeCmsFooterCopyrightLabel: String,
-    val homeCmsOpenNewTabLabel: String
+    val homeCmsOpenNewTabLabel: String,
+    val homeCmsBlogHeaderTitle: String,
+    val adminEditBlogHeader: String
 )

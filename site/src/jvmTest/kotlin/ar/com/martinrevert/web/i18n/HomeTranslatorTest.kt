@@ -1,11 +1,13 @@
 package ar.com.martinrevert.web.i18n
 
 import ar.com.martinrevert.web.TestSupport
+import ar.com.martinrevert.web.model.HomeBlogHeaderConfig
 import ar.com.martinrevert.web.model.HomeCardConfig
 import ar.com.martinrevert.web.model.HomeCardType
 import ar.com.martinrevert.web.model.HomeConfigDefaults
 import ar.com.martinrevert.web.model.HomeCvEducation
 import ar.com.martinrevert.web.model.HomeCvExperience
+import ar.com.martinrevert.web.model.HomeLinkItem
 import ar.com.martinrevert.web.model.HomeSectionType
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -57,10 +59,15 @@ class HomeTranslatorTest {
         assertTrue(extracted.values.contains("Conectar en LinkedIn →"))
         assertTrue(extracted.containsKey("navbar.link.nav-home.label"))
         assertTrue(extracted.containsKey("footer.tagline"))
+        assertTrue(extracted.containsKey("blogHeader.pill"))
+        assertTrue(extracted.containsKey("blogHeader.titlePrefix"))
+        assertTrue(extracted.containsKey("blogHeader.titleGradient"))
+        assertTrue(extracted.containsKey("blogHeader.subtitle"))
 
         val translatedMap = extracted.mapValues { (k, v) ->
             when {
-                k.contains("titleGradient") -> "with product vision."
+                k.contains("titleGradient") && k.startsWith("sec.") -> "with product vision."
+                k == "blogHeader.titleGradient" -> "architecture"
                 k == "footer.tagline" -> "Built with Kotlin Multiplatform."
                 else -> "$v [EN]"
             }
@@ -68,6 +75,8 @@ class HomeTranslatorTest {
         val applied = HomeTranslator.applyTranslations(base, translatedMap)
         assertEquals("with product vision.", applied.sections.first().hero?.titleGradient)
         assertEquals("Built with Kotlin Multiplatform.", applied.footer?.tagline)
+        assertEquals("Blog Técnico [EN]", applied.blogHeader?.pill)
+        assertEquals("architecture", applied.blogHeader?.titleGradient)
         assertEquals("Inicio [EN]", applied.navbar?.links?.first()?.label)
         val listCard = applied.sections[1].cards.last()
         assertEquals(6, listCard.colSpan)
@@ -232,5 +241,34 @@ class HomeTranslatorTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun blogHeaderCtasAndVisibilityAreExtractedAndPreserved() {
+        val base = HomeConfigDefaults.defaultSpanish().copy(
+            blogHeader = HomeBlogHeaderConfig(
+                visible = false,
+                pill = "Noticias",
+                titlePrefix = "Notas de ",
+                titleGradient = "ingeniería",
+                subtitle = "Resumen técnico",
+                ctas = listOf(HomeLinkItem(id = "bh-rss", label = "Suscribirse", href = "/rss"))
+            )
+        )
+        val extracted = HomeTranslator.extractTexts(base)
+        assertEquals("Noticias", extracted["blogHeader.pill"])
+        assertEquals("Suscribirse", extracted["blogHeader.link.bh-rss.label"])
+
+        val applied = HomeTranslator.applyTranslations(
+            base,
+            mapOf(
+                "blogHeader.pill" to "News",
+                "blogHeader.link.bh-rss.label" to "Subscribe"
+            )
+        )
+        assertEquals(false, applied.blogHeader?.visible)
+        assertEquals("News", applied.blogHeader?.pill)
+        assertEquals("Subscribe", applied.blogHeader?.ctas?.first()?.label)
+        assertEquals("/rss", applied.blogHeader?.ctas?.first()?.href)
     }
 }

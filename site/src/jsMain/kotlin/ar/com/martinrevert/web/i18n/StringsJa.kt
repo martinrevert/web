@@ -208,5 +208,7 @@ val StringsJa = AppStrings(
     homeCmsFooterBrandLabel = "ブランドタイトル",
     homeCmsFooterTaglineLabel = "タグライン / 説明",
     homeCmsFooterCopyrightLabel = "コピーライト（任意）",
-    homeCmsOpenNewTabLabel = "新しいタブ"
+    homeCmsOpenNewTabLabel = "新しいタブ",
+    homeCmsBlogHeaderTitle = "ブログヘッダー",
+    adminEditBlogHeader = "ブログヘッダーを編集"
 )

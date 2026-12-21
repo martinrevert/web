@@ -5,6 +5,7 @@ import ar.com.martinrevert.web.i18n.AppStrings
 import ar.com.martinrevert.web.model.HomeActionRequest
 import ar.com.martinrevert.web.model.HomeActionResponse
 import ar.com.martinrevert.web.model.HomeAdminStateResponse
+import ar.com.martinrevert.web.model.HomeBlogHeaderConfig
 import ar.com.martinrevert.web.model.HomeCardConfig
 import ar.com.martinrevert.web.model.HomeCardType
 import ar.com.martinrevert.web.model.HomeContactConfig
@@ -112,10 +113,20 @@ object HomeClient {
         )
     )
 
+    fun defaultBlogHeaderForStrings(s: AppStrings): HomeBlogHeaderConfig = HomeBlogHeaderConfig(
+        visible = true,
+        pill = s.blogPill,
+        titlePrefix = s.blogTitlePrefix,
+        titleGradient = s.blogTitleGradient,
+        subtitle = s.blogSubtitle,
+        ctas = emptyList()
+    )
+
     fun defaultConfigForStrings(s: AppStrings): HomePageConfig = HomePageConfig(
         version = 1,
         navbar = defaultNavbarForStrings(s),
         footer = defaultFooterForStrings(s),
+        blogHeader = defaultBlogHeaderForStrings(s),
         sections = listOf(
             HomeSectionConfig(
                 id = "hero",

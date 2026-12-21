@@ -95,4 +95,20 @@ class ModelsTest {
         assertEquals(chatReq, json.decodeFromString<ChatRequest>(json.encodeToString(chatReq)))
         assertEquals(chatRes, json.decodeFromString<ChatResponse>(json.encodeToString(chatRes)))
     }
+
+    @Test
+    fun homeBlogHeaderConfigSerializationAndLegacyFallback() {
+        val defaultCfg = HomeConfigDefaults.defaultSpanish()
+        val bh = defaultCfg.blogHeader!!
+        assertTrue(bh.visible)
+        assertEquals("Blog Técnico", bh.pill)
+        assertEquals("arquitectura", bh.titleGradient)
+
+        val roundTrip = json.decodeFromString<HomePageConfig>(json.encodeToString(defaultCfg))
+        assertEquals(bh, roundTrip.blogHeader)
+
+        // Legacy HomePageConfig JSON without blogHeader deserializes with blogHeader = null
+        val legacy = json.decodeFromString<HomePageConfig>("""{"version":1,"sections":[]}""")
+        assertNull(legacy.blogHeader)
+    }
 }

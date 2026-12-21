@@ -2,6 +2,8 @@ package ar.com.martinrevert.web.pages.blog
 
 import androidx.compose.runtime.*
 import ar.com.martinrevert.web.api.BlogClient
+import ar.com.martinrevert.web.api.HomeClient
+import ar.com.martinrevert.web.components.BlogHeaderRenderer
 import ar.com.martinrevert.web.components.PageLayout
 import ar.com.martinrevert.web.i18n.AppI18n
 import ar.com.martinrevert.web.i18n.LocalAppLangState
@@ -18,6 +20,9 @@ import org.jetbrains.compose.web.dom.*
 fun BlogIndexPage() {
     val lang = LocalAppLangState.current.value
     val s = AppI18n.stringsFor(lang)
+    var homeConfig by remember(lang) {
+        mutableStateOf(HomeClient.loadCachedHome(lang.code) ?: HomeClient.defaultConfigForStrings(s))
+    }
     var posts by remember { mutableStateOf<List<BlogPost>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -26,6 +31,12 @@ fun BlogIndexPage() {
 
     LaunchedEffect(lang) {
         document.title = s.blogPageTitle
+        runCatching { HomeClient.fetchPublishedHome(lang.code) }
+            .onSuccess { fetched ->
+                if (!(fetched.isDefaultSeed && lang.code != "es")) {
+                    homeConfig = fetched
+                }
+            }
         loading = true
         error = null
         runCatching { BlogClient.fetchPosts(includeDrafts = false, lang = lang.code) }
@@ -50,27 +61,12 @@ fun BlogIndexPage() {
         }
     }
 
-    PageLayout {
+    val blogHeader = homeConfig.blogHeader ?: HomeClient.defaultBlogHeaderForStrings(s)
+
+    PageLayout(homeConfigOverride = homeConfig) {
         Section(attrs = { classes("section") }) {
             Div(attrs = { classes("container") }) {
-                Span(attrs = { classes("pill") }) { Text(s.blogPill) }
-                H1(attrs = {
-                    classes("font-display")
-                    style {
-                        property("font-size", "clamp(2.1rem, 5vw, 3.2rem)")
-                        margin(16.px, 0.px, 10.px, 0.px)
-                    }
-                }) {
-                    Text(s.blogTitlePrefix)
-                    Span(attrs = { classes("gradient-text") }) { Text(s.blogTitleGradient) }
-                }
-                P(attrs = {
-                    style {
-                        property("color", "var(--text-secondary)")
-                        maxWidth(620.px)
-                        margin(0.px, 0.px, 28.px, 0.px)
-                    }
-                }) { Text(s.blogSubtitle) }
+                BlogHeaderRenderer(blogHeader)
 
                 Div(attrs = {
                     classes("glass-card")

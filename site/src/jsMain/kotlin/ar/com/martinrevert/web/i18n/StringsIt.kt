@@ -208,5 +208,7 @@ val StringsIt = AppStrings(
     homeCmsFooterBrandLabel = "Titolo del brand",
     homeCmsFooterTaglineLabel = "Tagline / Descrizione",
     homeCmsFooterCopyrightLabel = "Copyright (opzionale)",
-    homeCmsOpenNewTabLabel = "Nuova scheda"
+    homeCmsOpenNewTabLabel = "Nuova scheda",
+    homeCmsBlogHeaderTitle = "Intestazione del Blog",
+    adminEditBlogHeader = "Modifica intestazione Blog"
 )
