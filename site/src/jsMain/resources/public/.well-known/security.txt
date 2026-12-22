@@ -1,0 +1,4 @@
+Contact: mailto:martinrevert@gmail.com
+Expires: 2027-12-22T00:00:00.000Z
+Preferred-Languages: es, en
+Canonical: https://martinrevert.com.ar/.well-known/security.txt
