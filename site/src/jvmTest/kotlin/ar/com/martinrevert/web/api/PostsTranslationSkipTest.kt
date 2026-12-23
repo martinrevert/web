@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PostsTranslationSkipTest {
 
@@ -23,12 +24,16 @@ class PostsTranslationSkipTest {
     fun setUp() {
         BlogDatabase.dataSourceOverride = TestSupport.createH2DataSource()
         PostTranslator.webhookUrlProvider = { null }
+        BlogTranslationManager.runAsync = false
+        BlogTranslationManager.resetForTest()
     }
 
     @AfterTest
     fun tearDown() {
         BlogDatabase.dataSourceOverride = null
         PostTranslator.webhookUrlProvider = { System.getenv("N8N_TRANSLATE_WEBHOOK_URL") }
+        BlogTranslationManager.runAsync = true
+        BlogTranslationManager.resetForTest()
     }
 
     @Test
@@ -119,6 +124,46 @@ class PostsTranslationSkipTest {
             assertEquals(200, changedCtx.res.status)
             assertEquals("translated", changedCtx.res.headers["X-Translation-Status"])
             assertEquals(2, calls)
+
+            // 6. GET translation_status returns DONE job with elapsedSeconds
+            val statusCtx = TestSupport.apiContext(
+                method = HttpMethod.GET,
+                params = mapOf("action" to "translation_status", "id" to created.id.toString())
+            )
+            posts(statusCtx)
+            assertEquals(200, statusCtx.res.status)
+            val jobStatus = json.decodeFromString<ar.com.martinrevert.web.model.BlogTranslationJobStatus>(statusCtx.res.body!!.text())
+            assertEquals("DONE", jobStatus.status)
+            assertEquals(1, jobStatus.translatedCount)
+
+            // Missing id returns 400
+            val badStatusCtx = TestSupport.apiContext(
+                method = HttpMethod.GET,
+                params = mapOf("action" to "translation_status")
+            )
+            posts(badStatusCtx)
+            assertEquals(400, badStatusCtx.res.status)
+
+            // Unknown post returns IDLE status
+            assertEquals("IDLE", BlogTranslationManager.getStatus(999999L).status)
+
+            // Empty webhook result marks ERROR status
+            PostTranslator.webhookUrlProvider = { null }
+            BlogTranslationManager.start(created.id, BlogPostRequest(title = "T"), existingCount = 0)
+            assertEquals("ERROR", BlogTranslationManager.getStatus(created.id).status)
+
+            // Async queued branch
+            BlogTranslationManager.runAsync = true
+            val queuedCtx = TestSupport.apiContext(
+                method = HttpMethod.POST,
+                bodyText = json.encodeToString(BlogPostRequest(title = "Async Post", contentHtml = "<p>Hi</p>"))
+            )
+            posts(queuedCtx)
+            assertEquals(201, queuedCtx.res.status)
+            assertEquals("queued", queuedCtx.res.headers["X-Translation-Status"])
+            val asyncId = json.decodeFromString<BlogPost>(queuedCtx.res.body!!.text()).id
+            val runningOrErr = BlogTranslationManager.getStatus(asyncId).status
+            assertTrue(runningOrErr == "RUNNING" || runningOrErr == "ERROR" || runningOrErr == "DONE")
         } finally {
             server.stop(0)
         }

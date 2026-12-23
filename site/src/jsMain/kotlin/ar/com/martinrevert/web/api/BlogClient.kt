@@ -5,6 +5,7 @@ import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogCommentRequest
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.BlogTranslationJobStatus
 import ar.com.martinrevert.web.model.CommentVisibilityRequest
 import ar.com.martinrevert.web.model.CommentsResponse
 import ar.com.martinrevert.web.model.MediaAsset
@@ -71,9 +72,17 @@ object BlogClient {
         return SavePostResult(json.decodeFromString(text), status)
     }
 
-    suspend fun retranslatePost(id: Long): BlogPost {
+    suspend fun retranslatePost(id: Long): SavePostResult {
         val init = RequestInit(method = "POST")
         val res = window.fetch("/api/posts?action=retranslate&id=$id", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        val status = res.headers.get("X-Translation-Status") ?: ""
+        return SavePostResult(json.decodeFromString(text), status)
+    }
+
+    suspend fun fetchTranslationStatus(postId: Long): BlogTranslationJobStatus {
+        val res = window.fetch("/api/posts?action=translation_status&id=$postId").await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
         return json.decodeFromString(text)

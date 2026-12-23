@@ -4,6 +4,7 @@ import ar.com.martinrevert.web.db.BlogDatabase
 import ar.com.martinrevert.web.i18n.PostTranslator
 import ar.com.martinrevert.web.model.ApiResponse
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.BlogTranslationJobStatus
 import ar.com.martinrevert.web.security.HtmlSanitizer
 import com.varabyte.kobweb.api.Api
 import com.varabyte.kobweb.api.ApiContext
@@ -12,10 +13,101 @@ import com.varabyte.kobweb.api.http.bodyOf
 import com.varabyte.kobweb.api.http.text
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 private val json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
+}
+
+internal object BlogTranslationManager {
+    private val jobs = ConcurrentHashMap<Long, BlogTranslationJobStatus>()
+    private val startTimes = ConcurrentHashMap<Long, Long>()
+
+    internal var runAsync: Boolean = true
+
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "blog-post-translator").apply { isDaemon = true }
+    }
+
+    internal fun resetForTest() {
+        jobs.clear()
+        startTimes.clear()
+    }
+
+    fun getStatus(postId: Long): BlogTranslationJobStatus {
+        val current = jobs[postId] ?: return BlogTranslationJobStatus(postId = postId)
+        val elapsed = if (current.status == "RUNNING") {
+            val started = startTimes[postId] ?: System.currentTimeMillis()
+            ((System.currentTimeMillis() - started) / 1000L).coerceAtLeast(0L)
+        } else {
+            current.elapsedSeconds
+        }
+        return current.copy(elapsedSeconds = elapsed)
+    }
+
+    fun start(postId: Long, req: BlogPostRequest, existingCount: Int) {
+        val startedMs = System.currentTimeMillis()
+        startTimes[postId] = startedMs
+        jobs[postId] = BlogTranslationJobStatus(
+            postId = postId,
+            status = "RUNNING",
+            message = "Sending post to n8n translator (8 languages)...",
+            translatedCount = existingCount,
+            totalCount = 8,
+            elapsedSeconds = 0,
+            updatedAt = Instant.now().toString()
+        )
+
+        val task = Runnable {
+            try {
+                val translations = PostTranslator.translate(req)
+                val elapsed = ((System.currentTimeMillis() - startedMs) / 1000L).coerceAtLeast(0L)
+                if (translations.isNotEmpty()) {
+                    BlogDatabase.saveTranslations(postId, translations)
+                    val refreshedCount = BlogDatabase.getById(postId)?.translatedLangs?.size ?: translations.size
+                    jobs[postId] = BlogTranslationJobStatus(
+                        postId = postId,
+                        status = "DONE",
+                        message = "Translated $refreshedCount/8 languages in ${elapsed}s",
+                        translatedCount = refreshedCount,
+                        totalCount = 8,
+                        elapsedSeconds = elapsed,
+                        updatedAt = Instant.now().toString()
+                    )
+                } else {
+                    jobs[postId] = BlogTranslationJobStatus(
+                        postId = postId,
+                        status = "ERROR",
+                        message = "No translations returned by n8n after ${elapsed}s",
+                        translatedCount = existingCount,
+                        totalCount = 8,
+                        elapsedSeconds = elapsed,
+                        updatedAt = Instant.now().toString()
+                    )
+                }
+            } catch (e: Exception) {
+                val elapsed = ((System.currentTimeMillis() - startedMs) / 1000L).coerceAtLeast(0L)
+                jobs[postId] = BlogTranslationJobStatus(
+                    postId = postId,
+                    status = "ERROR",
+                    message = "Translation failed after ${elapsed}s: ${e.message ?: "unknown"}",
+                    translatedCount = existingCount,
+                    totalCount = 8,
+                    elapsedSeconds = elapsed,
+                    updatedAt = Instant.now().toString()
+                )
+            }
+        }
+
+        if (runAsync) {
+            executor.submit(task)
+        } else {
+            task.run()
+        }
+    }
 }
 
 @Api
@@ -23,6 +115,16 @@ suspend fun posts(ctx: ApiContext) {
     try {
         when (ctx.req.method) {
             HttpMethod.GET -> {
+                if (ctx.req.params["action"] == "translation_status") {
+                    val id = ctx.req.params["id"]?.toLongOrNull()
+                    if (id == null) {
+                        ctx.res.status = 400
+                        ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Missing id parameter")), "application/json")
+                        return
+                    }
+                    ctx.res.body = bodyOf(json.encodeToString(BlogTranslationManager.getStatus(id)), "application/json")
+                    return
+                }
                 val includeDrafts = ctx.req.params["all"] == "true"
                 val lang = ctx.req.params["lang"]
                 val list = BlogDatabase.listPosts(includeDrafts, lang)
@@ -49,9 +151,14 @@ suspend fun posts(ctx: ApiContext) {
                         seoDescription = existing.seoDescription,
                         published = existing.published
                     )
-                    val translations = PostTranslator.translate(req)
-                    BlogDatabase.saveTranslations(existing.id, translations)
+                    val isSync = ctx.req.params["sync"] == "true" || !BlogTranslationManager.runAsync
+                    BlogTranslationManager.start(existing.id, req, existing.translatedLangs.size)
                     val refreshed = BlogDatabase.getById(existing.id)!!
+                    ctx.res.headers["X-Translation-Status"] = if (isSync) {
+                        if (BlogTranslationManager.getStatus(existing.id).status == "DONE") "translated" else "error"
+                    } else {
+                        "queued"
+                    }
                     ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
                     return
                 }
@@ -72,9 +179,12 @@ suspend fun posts(ctx: ApiContext) {
                 val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
                 val created = BlogDatabase.createPost(req)
                 val translationStatus = if (shouldTranslate) {
-                    val translations = PostTranslator.translate(req)
-                    BlogDatabase.saveTranslations(created.id, translations)
-                    if (translations.isNotEmpty()) "translated" else "skipped"
+                    BlogTranslationManager.start(created.id, req, existingCount = 0)
+                    if (!BlogTranslationManager.runAsync) {
+                        if (BlogTranslationManager.getStatus(created.id).status == "DONE") "translated" else "skipped"
+                    } else {
+                        "queued"
+                    }
                 } else {
                     "skipped"
                 }
@@ -110,9 +220,12 @@ suspend fun posts(ctx: ApiContext) {
                         !shouldTranslate -> "skipped"
                         existing.translatedLangs.isNotEmpty() && !PostTranslator.hasTranslatableTextChanged(existing, req) -> "unchanged"
                         else -> {
-                            val translations = PostTranslator.translate(req)
-                            BlogDatabase.saveTranslations(id, translations)
-                            if (translations.isNotEmpty()) "translated" else "skipped"
+                            BlogTranslationManager.start(id, req, existing.translatedLangs.size)
+                            if (!BlogTranslationManager.runAsync) {
+                                if (BlogTranslationManager.getStatus(id).status == "DONE") "translated" else "skipped"
+                            } else {
+                                "queued"
+                            }
                         }
                     }
                     val refreshed = BlogDatabase.getById(id) ?: updated

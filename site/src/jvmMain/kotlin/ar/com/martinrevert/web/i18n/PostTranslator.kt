@@ -111,7 +111,7 @@ object PostTranslator {
         return runCatching {
             val httpReq = HttpRequest.newBuilder()
                 .uri(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(120))
+                .timeout(Duration.ofSeconds(420))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(payload)))

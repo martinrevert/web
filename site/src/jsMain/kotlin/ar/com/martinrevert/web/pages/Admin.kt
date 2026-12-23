@@ -11,10 +11,12 @@ import ar.com.martinrevert.web.i18n.LocalAppLangState
 import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.BlogTranslationJobStatus
 import ar.com.martinrevert.web.model.MediaAsset
 import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.InputType
 import org.jetbrains.compose.web.attributes.accept
@@ -62,6 +64,7 @@ fun AdminPage() {
     var mediaLoading by remember { mutableStateOf(false) }
     var mediaUploading by remember { mutableStateOf(false) }
     var localDraftBanner by remember { mutableStateOf<String?>(null) }
+    var translationJob by remember { mutableStateOf<BlogTranslationJobStatus?>(null) }
     var editorInstance by remember { mutableStateOf<dynamic>(null) }
     var previewHostEl by remember { mutableStateOf<org.w3c.dom.HTMLElement?>(null) }
 
@@ -221,6 +224,27 @@ fun AdminPage() {
         onDispose { window.removeEventListener("beforeunload", handler) }
     }
 
+    LaunchedEffect(translationJob?.postId, translationJob?.status) {
+        val job = translationJob ?: return@LaunchedEffect
+        if (job.status != "RUNNING" || job.postId <= 0) return@LaunchedEffect
+        while (true) {
+            delay(2500)
+            val updated = runCatching { BlogClient.fetchTranslationStatus(job.postId) }.getOrNull() ?: continue
+            translationJob = updated
+            if (updated.status != "RUNNING") {
+                if (updated.status == "DONE") {
+                    isError = false
+                    statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedCount}/8 · ${updated.elapsedSeconds}s)"
+                    reloadPosts()
+                } else if (updated.status == "ERROR") {
+                    isError = true
+                    statusMsg = updated.message.ifBlank { s.homeCmsTranslationErrorPrefix }
+                }
+                break
+            }
+        }
+    }
+
     LaunchedEffect(currentLang) {
         document.title = s.adminPageTitle
     }
@@ -310,6 +334,41 @@ fun AdminPage() {
                             fontWeight(600)
                         }
                     }) { Text(statusMsg!!) }
+                }
+
+                translationJob?.takeIf { it.status == "RUNNING" }?.let { job ->
+                    Div(attrs = {
+                        classes("glass-card")
+                        style {
+                            padding(14.px, 18.px)
+                            marginBottom(20.px)
+                            property("border-color", "var(--accent-primary)")
+                        }
+                    }) {
+                        Div(attrs = {
+                            style {
+                                display(DisplayStyle.Flex)
+                                alignItems(AlignItems.Center)
+                                justifyContent(JustifyContent.SpaceBetween)
+                                gap(12.px)
+                                flexWrap(FlexWrap.Wrap)
+                            }
+                        }) {
+                            Div(attrs = { style { display(DisplayStyle.Flex); alignItems(AlignItems.Center); gap(10.px) } }) {
+                                Span(attrs = { classes("btn-spinner") })
+                                Span(attrs = { style { fontWeight(600); fontSize(0.92.cssRem) } }) {
+                                    Text("${s.homeCmsTranslatingBg} (${job.elapsedSeconds}s)")
+                                }
+                            }
+                            Span(attrs = {
+                                classes("font-mono")
+                                style { fontSize(0.78.cssRem); property("color", "var(--text-muted)") }
+                            }) { Text("${job.translatedCount}/${job.totalCount}") }
+                        }
+                        Div(attrs = { classes("translation-progress-track") }) {
+                            Div(attrs = { classes("translation-progress-fill", "is-running") })
+                        }
+                    }
                 }
 
                 if (activeTab == "home") {
@@ -677,10 +736,23 @@ fun AdminPage() {
                                             busyPostAction = "retranslate"
                                             scope.launch {
                                                 runCatching { BlogClient.retranslatePost(targetId) }
-                                                    .onSuccess { updated ->
+                                                    .onSuccess { res ->
+                                                        val updated = res.post
                                                         isError = false
-                                                        statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedLangs.size}/8)"
-                                                        reloadPosts()
+                                                        if (res.translationStatus == "queued") {
+                                                            translationJob = BlogTranslationJobStatus(
+                                                                postId = updated.id,
+                                                                status = "RUNNING",
+                                                                message = s.homeCmsTranslatingBg,
+                                                                translatedCount = updated.translatedLangs.size,
+                                                                totalCount = 8,
+                                                                elapsedSeconds = 0
+                                                            )
+                                                            statusMsg = s.homeCmsTranslatingBg
+                                                        } else {
+                                                            statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedLangs.size}/8)"
+                                                            reloadPosts()
+                                                        }
                                                     }
                                                     .onFailure {
                                                         isError = true
@@ -759,6 +831,17 @@ fun AdminPage() {
                                                     val saved = res.post
                                                     isError = false
                                                     statusMsg = when {
+                                                        res.translationStatus == "queued" -> {
+                                                            translationJob = BlogTranslationJobStatus(
+                                                                postId = saved.id,
+                                                                status = "RUNNING",
+                                                                message = s.homeCmsTranslatingBg,
+                                                                translatedCount = saved.translatedLangs.size,
+                                                                totalCount = 8,
+                                                                elapsedSeconds = 0
+                                                            )
+                                                            s.homeCmsTranslatingBg
+                                                        }
                                                         res.translationStatus == "unchanged" -> s.adminSavedNoTextChangeMsg
                                                         res.translationStatus == "skipped" -> if (wasNew) "${s.adminSavedMsg}${saved.slug}" else s.adminUpdatedMsg
                                                         wasNew -> "${s.adminSavedMsg}${saved.slug} (${saved.translatedLangs.size}/8)"

@@ -30,6 +30,8 @@ class ApiEndpointsTest {
     fun setUp() {
         BlogDatabase.dataSourceOverride = TestSupport.createH2DataSource()
         PostTranslator.webhookUrlProvider = { null }
+        BlogTranslationManager.runAsync = false
+        BlogTranslationManager.resetForTest()
         chatWebhookUrlProvider = { null }
         chatWebhookAuthProvider = { null }
         chatClock = { System.currentTimeMillis() }
@@ -40,6 +42,8 @@ class ApiEndpointsTest {
     fun tearDown() {
         BlogDatabase.dataSourceOverride = null
         PostTranslator.webhookUrlProvider = { System.getenv("N8N_TRANSLATE_WEBHOOK_URL") }
+        BlogTranslationManager.runAsync = true
+        BlogTranslationManager.resetForTest()
         chatWebhookUrlProvider = { System.getenv("N8N_CHAT_WEBHOOK_URL") }
         chatWebhookAuthProvider = {
             val user = System.getenv("N8N_CHAT_BASIC_AUTH_USER")?.trim().orEmpty()

@@ -53,3 +53,14 @@ data class ApiResponse(
     val message: String,
     val id: Long? = null
 )
+
+@Serializable
+data class BlogTranslationJobStatus(
+    val postId: Long = 0,
+    val status: String = "IDLE", // IDLE | RUNNING | DONE | ERROR
+    val message: String = "",
+    val translatedCount: Int = 0,
+    val totalCount: Int = 8,
+    val elapsedSeconds: Long = 0,
+    val updatedAt: String = ""
+)
