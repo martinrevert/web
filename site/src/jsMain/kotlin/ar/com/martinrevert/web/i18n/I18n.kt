@@ -342,5 +342,8 @@ data class AppStrings(
     val adminMediaDelete: String,
     val adminUnsavedDraftFound: String,
     val adminRestoreDraft: String,
-    val adminDiscardDraft: String
+    val adminDiscardDraft: String,
+    val adminSaveNoTranslateBtn: String,
+    val adminSaveAndTranslateBtn: String,
+    val adminSavedNoTextChangeMsg: String
 )

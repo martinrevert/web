@@ -233,5 +233,8 @@ val StringsDe = AppStrings(
     adminMediaDelete = "Löschen",
     adminUnsavedDraftFound = "Ein nicht gespeicherter lokaler Entwurf wurde gefunden.",
     adminRestoreDraft = "Wiederherstellen",
-    adminDiscardDraft = "Verwerfen"
+    adminDiscardDraft = "Verwerfen",
+    adminSaveNoTranslateBtn = "Ohne Übersetzung speichern",
+    adminSaveAndTranslateBtn = "Speichern & übersetzen",
+    adminSavedNoTextChangeMsg = "Ohne Neuübersetzung gespeichert (keine Textänderungen)."
 )

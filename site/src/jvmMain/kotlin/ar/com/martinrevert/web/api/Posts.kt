@@ -68,11 +68,18 @@ suspend fun posts(ctx: ApiContext) {
                     ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Title is required")), "application/json")
                     return
                 }
+                val shouldTranslate = ctx.req.params["translate"] != "false"
                 val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
                 val created = BlogDatabase.createPost(req)
-                val translations = PostTranslator.translate(req)
-                BlogDatabase.saveTranslations(created.id, translations)
+                val translationStatus = if (shouldTranslate) {
+                    val translations = PostTranslator.translate(req)
+                    BlogDatabase.saveTranslations(created.id, translations)
+                    if (translations.isNotEmpty()) "translated" else "skipped"
+                } else {
+                    "skipped"
+                }
                 val refreshed = BlogDatabase.getById(created.id) ?: created
+                ctx.res.headers["X-Translation-Status"] = translationStatus
                 ctx.res.status = 201
                 ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
             }
@@ -87,14 +94,29 @@ suspend fun posts(ctx: ApiContext) {
                 val rawBody = ctx.req.body?.text() ?: ""
                 val rawReq = json.decodeFromString<BlogPostRequest>(rawBody)
                 val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
+                val shouldTranslate = ctx.req.params["translate"] != "false"
+                val existing = BlogDatabase.getById(id)
+                if (existing == null) {
+                    ctx.res.status = 404
+                    ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
+                    return
+                }
                 val updated = BlogDatabase.updatePost(id, req)
                 if (updated == null) {
                     ctx.res.status = 404
                     ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
                 } else {
-                    val translations = PostTranslator.translate(req)
-                    BlogDatabase.saveTranslations(id, translations)
+                    val translationStatus = when {
+                        !shouldTranslate -> "skipped"
+                        existing.translatedLangs.isNotEmpty() && !PostTranslator.hasTranslatableTextChanged(existing, req) -> "unchanged"
+                        else -> {
+                            val translations = PostTranslator.translate(req)
+                            BlogDatabase.saveTranslations(id, translations)
+                            if (translations.isNotEmpty()) "translated" else "skipped"
+                        }
+                    }
                     val refreshed = BlogDatabase.getById(id) ?: updated
+                    ctx.res.headers["X-Translation-Status"] = translationStatus
                     ctx.res.body = bodyOf(json.encodeToString(refreshed), "application/json")
                 }
             }

@@ -87,4 +87,46 @@ class PostTranslatorTest {
             badJsonServer.stop(0)
         }
     }
+
+    @Test
+    fun extractAndDetectTranslatableTextChanges() {
+        assertEquals("", PostTranslator.extractTranslatableText("   "))
+        assertEquals(
+            "Hola & mundo <ok> \"test\" 'x'",
+            PostTranslator.extractTranslatableText("<p>Hola &amp; mundo &lt;ok&gt;&nbsp;&quot;test&quot; &#39;x&#39;</p>")
+        )
+
+        val base = ar.com.martinrevert.web.model.BlogPost(
+            id = 1,
+            slug = "demo",
+            title = "Título",
+            excerpt = "Resumen",
+            seoDescription = "SEO",
+            tags = listOf("Kotlin", "Blog"),
+            contentHtml = """<p>Texto principal</p><figure class="media-figure media-align-left w-50"><img src="/api/media?key=a.png" alt="a"></figure>""",
+            coverImageUrl = "/old.png",
+            published = false,
+            translatedLangs = listOf("en", "es")
+        )
+
+        // Only media/layout/cover/slug/published changed -> false
+        val layoutOnly = BlogPostRequest(
+            title = "Título",
+            slug = "otro-slug",
+            excerpt = "Resumen",
+            seoDescription = "SEO",
+            tags = listOf("Kotlin", "Blog"),
+            contentHtml = """<div class="post-columns cols-2"><div class="post-col"><p>Texto principal</p></div></div><figure class="media-figure media-align-right w-75"><img src="/api/media?key=b.png" alt="b"></figure>""",
+            coverImageUrl = "/new.png",
+            published = true
+        )
+        kotlin.test.assertFalse(PostTranslator.hasTranslatableTextChanged(base, layoutOnly))
+
+        // Each translatable field triggers true
+        assertTrue(PostTranslator.hasTranslatableTextChanged(base, layoutOnly.copy(title = "Nuevo")))
+        assertTrue(PostTranslator.hasTranslatableTextChanged(base, layoutOnly.copy(excerpt = "Otro")))
+        assertTrue(PostTranslator.hasTranslatableTextChanged(base, layoutOnly.copy(seoDescription = "Otro SEO")))
+        assertTrue(PostTranslator.hasTranslatableTextChanged(base, layoutOnly.copy(tags = listOf("Kotlin"))))
+        assertTrue(PostTranslator.hasTranslatableTextChanged(base, layoutOnly.copy(contentHtml = "<p>Texto editado</p>")))
+    }
 }

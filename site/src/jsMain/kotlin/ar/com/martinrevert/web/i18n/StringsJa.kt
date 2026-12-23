@@ -233,5 +233,8 @@ val StringsJa = AppStrings(
     adminMediaDelete = "削除",
     adminUnsavedDraftFound = "未保存のローカル下書きがあります。",
     adminRestoreDraft = "復元",
-    adminDiscardDraft = "破棄"
+    adminDiscardDraft = "破棄",
+    adminSaveNoTranslateBtn = "翻訳せずに保存",
+    adminSaveAndTranslateBtn = "保存して翻訳",
+    adminSavedNoTextChangeMsg = "再翻訳せずに保存しました（テキスト変更なし）。"
 )

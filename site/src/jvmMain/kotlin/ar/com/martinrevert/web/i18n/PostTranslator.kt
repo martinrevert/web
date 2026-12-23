@@ -42,6 +42,60 @@ object PostTranslator {
         return if (primary in SUPPORTED_LANGS) primary else "en"
     }
 
+    private val stripTagsRegex = Regex("<[^>]+>")
+    private val collapseWhitespaceRegex = Regex("\\s+")
+    private val htmlEntitiesRegex = Regex("&(nbsp|amp|lt|gt|quot|#39);")
+
+    /**
+     * Extracts normalized visible text from HTML so media swaps, image resizing,
+     * alignment classes, or layout-only changes do not trigger unnecessary n8n translations.
+     */
+    fun extractTranslatableText(html: String): String {
+        if (html.isBlank()) return ""
+        val withoutTags = stripTagsRegex.replace(html, " ")
+        val decoded = htmlEntitiesRegex.replace(withoutTags) { match ->
+            when (match.groupValues[1].lowercase()) {
+                "nbsp" -> " "
+                "amp" -> "&"
+                "lt" -> "<"
+                "gt" -> ">"
+                "quot" -> "\""
+                "#39" -> "'"
+                else -> " "
+            }
+        }
+        return collapseWhitespaceRegex.replace(decoded, " ").trim()
+    }
+
+    /**
+     * Returns true if any human-readable translatable field differs between the stored post
+     * and the incoming save request. Ignores coverImageUrl, slug, published flag, and media/layout HTML attributes.
+     */
+    fun hasTranslatableTextChanged(
+        previous: ar.com.martinrevert.web.model.BlogPost,
+        next: BlogPostRequest
+    ): Boolean {
+        val prevTitle = previous.title.trim()
+        val nextTitle = next.title.trim()
+        if (prevTitle != nextTitle) return true
+
+        val prevExcerpt = previous.excerpt.trim()
+        val nextExcerpt = next.excerpt.trim()
+        if (prevExcerpt != nextExcerpt) return true
+
+        val prevSeo = previous.seoDescription.ifBlank { prevExcerpt.take(160) }.trim()
+        val nextSeo = next.seoDescription.ifBlank { nextExcerpt.take(160) }.trim()
+        if (prevSeo != nextSeo) return true
+
+        val prevTags = previous.tags.map { it.trim() }.filter { it.isNotEmpty() }
+        val nextTags = next.tags.map { it.trim() }.filter { it.isNotEmpty() }
+        if (prevTags != nextTags) return true
+
+        val prevBody = extractTranslatableText(previous.contentHtml)
+        val nextBody = extractTranslatableText(next.contentHtml)
+        return prevBody != nextBody
+    }
+
     fun translate(req: BlogPostRequest): Map<String, PostTranslation> {
         val webhookUrl = webhookUrlProvider()
             ?: return emptyMap()

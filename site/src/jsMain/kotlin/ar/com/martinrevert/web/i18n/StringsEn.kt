@@ -233,5 +233,8 @@ val StringsEn = AppStrings(
     adminMediaDelete = "Delete",
     adminUnsavedDraftFound = "An unsaved local draft was found.",
     adminRestoreDraft = "Restore",
-    adminDiscardDraft = "Discard"
+    adminDiscardDraft = "Discard",
+    adminSaveNoTranslateBtn = "Save without translating",
+    adminSaveAndTranslateBtn = "Save & translate",
+    adminSavedNoTextChangeMsg = "Saved without re-translating (no text changes)."
 )

@@ -16,6 +16,11 @@ import org.w3c.fetch.Headers
 import org.w3c.fetch.RequestInit
 import org.w3c.files.File
 
+data class SavePostResult(
+    val post: BlogPost,
+    val translationStatus: String
+)
+
 object BlogClient {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -44,22 +49,26 @@ object BlogClient {
         return json.decodeFromString(text)
     }
 
-    suspend fun createPost(req: BlogPostRequest): BlogPost {
+    suspend fun createPost(req: BlogPostRequest, translate: Boolean = true): SavePostResult {
         val headers = Headers().apply { append("Content-Type", "application/json") }
         val init = RequestInit(method = "POST", headers = headers, body = json.encodeToString(req))
-        val res = window.fetch("/api/posts", init).await()
+        val query = if (translate) "" else "?translate=false"
+        val res = window.fetch("/api/posts$query", init).await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
-        return json.decodeFromString(text)
+        val status = res.headers.get("X-Translation-Status") ?: ""
+        return SavePostResult(json.decodeFromString(text), status)
     }
 
-    suspend fun updatePost(id: Long, req: BlogPostRequest): BlogPost {
+    suspend fun updatePost(id: Long, req: BlogPostRequest, translate: Boolean = true): SavePostResult {
         val headers = Headers().apply { append("Content-Type", "application/json") }
         val init = RequestInit(method = "PUT", headers = headers, body = json.encodeToString(req))
-        val res = window.fetch("/api/posts?id=$id", init).await()
+        val query = if (translate) "?id=$id" else "?id=$id&translate=false"
+        val res = window.fetch("/api/posts$query", init).await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
-        return json.decodeFromString(text)
+        val status = res.headers.get("X-Translation-Status") ?: ""
+        return SavePostResult(json.decodeFromString(text), status)
     }
 
     suspend fun retranslatePost(id: Long): BlogPost {

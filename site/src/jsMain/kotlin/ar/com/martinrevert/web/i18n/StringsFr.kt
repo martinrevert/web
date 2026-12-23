@@ -233,5 +233,8 @@ val StringsFr = AppStrings(
     adminMediaDelete = "Supprimer",
     adminUnsavedDraftFound = "Un brouillon local non enregistré a été trouvé.",
     adminRestoreDraft = "Restaurer",
-    adminDiscardDraft = "Ignorer"
+    adminDiscardDraft = "Ignorer",
+    adminSaveNoTranslateBtn = "Enregistrer sans traduire",
+    adminSaveAndTranslateBtn = "Enregistrer et traduire",
+    adminSavedNoTextChangeMsg = "Enregistré sans retraduire (aucun changement de texte)."
 )

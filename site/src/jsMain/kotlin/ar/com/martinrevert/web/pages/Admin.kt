@@ -728,56 +728,73 @@ fun AdminPage() {
                                     }
                                 }
 
-                                Button(attrs = {
-                                    classes("btn-primary")
-                                    attr("type", "button")
-                                    if (saving) attr("disabled", "true")
-                                    onClick {
-                                        if (saving) return@onClick
+                                val savePostAction: (Boolean) -> Unit = { shouldTranslate ->
+                                    if (!saving) {
                                         val currentHtml = getCurrentEditorHtml()
                                         if (title.isBlank()) {
                                             isError = true
                                             statusMsg = s.adminTitleRequired
-                                            return@onClick
-                                        }
-                                        saving = true
-                                        busyPostAction = "save"
-                                        statusMsg = null
-                                        scope.launch {
-                                            val req = BlogPostRequest(
-                                                title = title,
-                                                slug = slug,
-                                                excerpt = excerpt,
-                                                contentHtml = currentHtml,
-                                                coverImageUrl = coverImageUrl,
-                                                tags = tagsText.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                                                seoDescription = seoDescription,
-                                                published = published
-                                            )
-                                            val result = runCatching {
-                                                val id = editingId
-                                                if (id == null) BlogClient.createPost(req) else BlogClient.updatePost(id, req)
-                                            }
-                                            result.onSuccess { saved ->
-                                                isError = false
-                                                statusMsg = if (editingId == null) {
-                                                    "${s.adminSavedMsg}${saved.slug} (${saved.translatedLangs.size}/8)"
-                                                } else {
-                                                    "${s.adminUpdatedMsg} (${saved.translatedLangs.size}/8)"
+                                        } else {
+                                            saving = true
+                                            busyPostAction = if (shouldTranslate) "save_translate" else "save_only"
+                                            statusMsg = null
+                                            scope.launch {
+                                                val req = BlogPostRequest(
+                                                    title = title,
+                                                    slug = slug,
+                                                    excerpt = excerpt,
+                                                    contentHtml = currentHtml,
+                                                    coverImageUrl = coverImageUrl,
+                                                    tags = tagsText.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                                                    seoDescription = seoDescription,
+                                                    published = published
+                                                )
+                                                val wasNew = editingId == null
+                                                val result = runCatching {
+                                                    val id = editingId
+                                                    if (id == null) BlogClient.createPost(req, translate = shouldTranslate)
+                                                    else BlogClient.updatePost(id, req, translate = shouldTranslate)
                                                 }
-                                                selectPost(saved)
-                                                reloadPosts()
-                                            }.onFailure {
-                                                isError = true
-                                                statusMsg = "Error: ${it.message}"
+                                                result.onSuccess { res ->
+                                                    val saved = res.post
+                                                    isError = false
+                                                    statusMsg = when {
+                                                        res.translationStatus == "unchanged" -> s.adminSavedNoTextChangeMsg
+                                                        res.translationStatus == "skipped" -> if (wasNew) "${s.adminSavedMsg}${saved.slug}" else s.adminUpdatedMsg
+                                                        wasNew -> "${s.adminSavedMsg}${saved.slug} (${saved.translatedLangs.size}/8)"
+                                                        else -> "${s.adminUpdatedMsg} (${saved.translatedLangs.size}/8)"
+                                                    }
+                                                    selectPost(saved)
+                                                    reloadPosts()
+                                                }.onFailure {
+                                                    isError = true
+                                                    statusMsg = "Error: ${it.message}"
+                                                }
+                                                saving = false
+                                                busyPostAction = null
                                             }
-                                            saving = false
-                                            busyPostAction = null
                                         }
                                     }
+                                }
+
+                                Button(attrs = {
+                                    classes("btn-secondary")
+                                    attr("type", "button")
+                                    if (saving) attr("disabled", "true")
+                                    onClick { savePostAction(false) }
                                 }) {
-                                    if (busyPostAction == "save") Span(attrs = { classes("btn-spinner") })
-                                    Text(if (busyPostAction == "save") s.adminSavingBtn else if (editingId == null) s.adminPublishBtn else s.adminSaveBtn)
+                                    if (busyPostAction == "save_only") Span(attrs = { classes("btn-spinner") })
+                                    Text(if (busyPostAction == "save_only") s.adminSavingBtn else s.adminSaveNoTranslateBtn)
+                                }
+
+                                Button(attrs = {
+                                    classes("btn-primary")
+                                    attr("type", "button")
+                                    if (saving) attr("disabled", "true")
+                                    onClick { savePostAction(true) }
+                                }) {
+                                    if (busyPostAction == "save_translate") Span(attrs = { classes("btn-spinner") })
+                                    Text(if (busyPostAction == "save_translate") s.adminSavingBtn else s.adminSaveAndTranslateBtn)
                                 }
                             }
                         }

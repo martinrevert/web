@@ -233,5 +233,8 @@ val StringsPt = AppStrings(
     adminMediaDelete = "Excluir",
     adminUnsavedDraftFound = "Rascunho local não salvo encontrado.",
     adminRestoreDraft = "Restaurar",
-    adminDiscardDraft = "Descartar"
+    adminDiscardDraft = "Descartar",
+    adminSaveNoTranslateBtn = "Salvar sem traduzir",
+    adminSaveAndTranslateBtn = "Salvar e traduzir",
+    adminSavedNoTextChangeMsg = "Salvo sem retraduzir (sem alterações de texto)."
 )

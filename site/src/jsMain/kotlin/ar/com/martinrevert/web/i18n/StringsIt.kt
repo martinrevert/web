@@ -233,5 +233,8 @@ val StringsIt = AppStrings(
     adminMediaDelete = "Elimina",
     adminUnsavedDraftFound = "Trovata una bozza locale non salvata.",
     adminRestoreDraft = "Ripristina",
-    adminDiscardDraft = "Scarta"
+    adminDiscardDraft = "Scarta",
+    adminSaveNoTranslateBtn = "Salva senza tradurre",
+    adminSaveAndTranslateBtn = "Salva e traduci",
+    adminSavedNoTextChangeMsg = "Salvato senza ritradurre (nessuna modifica al testo)."
 )

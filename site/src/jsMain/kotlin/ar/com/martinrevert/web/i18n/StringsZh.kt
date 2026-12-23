@@ -233,5 +233,8 @@ val StringsZh = AppStrings(
     adminMediaDelete = "删除",
     adminUnsavedDraftFound = "检测到未保存的本地草稿。",
     adminRestoreDraft = "恢复",
-    adminDiscardDraft = "丢弃"
+    adminDiscardDraft = "丢弃",
+    adminSaveNoTranslateBtn = "仅保存（不翻译）",
+    adminSaveAndTranslateBtn = "保存并翻译",
+    adminSavedNoTextChangeMsg = "已保存且未重新翻译（文本无变化）。"
 )
