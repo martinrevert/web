@@ -166,8 +166,10 @@ fun AdminPage() {
         runCatching { BlogClient.fetchPosts(includeDrafts = true) }
             .onSuccess { posts = it }
             .onFailure {
-                isError = true
-                statusMsg = "${s.blogErrorPrefix}${it.message}"
+                if (it !is kotlinx.coroutines.CancellationException) {
+                    isError = true
+                    statusMsg = "${s.blogErrorPrefix}${it.message}"
+                }
             }
         loading = false
     }
@@ -230,18 +232,19 @@ fun AdminPage() {
         while (true) {
             delay(2500)
             val updated = runCatching { BlogClient.fetchTranslationStatus(job.postId) }.getOrNull() ?: continue
-            translationJob = updated
             if (updated.status != "RUNNING") {
                 if (updated.status == "DONE") {
                     isError = false
                     statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedCount}/8 · ${updated.elapsedSeconds}s)"
-                    reloadPosts()
+                    scope.launch { reloadPosts() }
                 } else if (updated.status == "ERROR") {
                     isError = true
                     statusMsg = updated.message.ifBlank { s.homeCmsTranslationErrorPrefix }
                 }
+                translationJob = updated
                 break
             }
+            translationJob = updated
         }
     }
 
