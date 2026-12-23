@@ -136,7 +136,7 @@ fun AdminPage() {
                     isError = false
                     statusMsg = "S3: ${asset.originalName}"
                     if (insertIntoEditor) {
-                        editorInstance?.insertMedia(asset)
+                        editorInstance?.insertMedia(toJsMediaAsset(asset))
                         contentHtml = getCurrentEditorHtml()
                         isDirty = true
                     }
@@ -829,7 +829,7 @@ fun AdminPage() {
                         onClose = { showMediaModal = false },
                         onUpload = { file -> uploadFileAndMaybeInsert(file, insertIntoEditor = false) },
                         onInsert = { asset ->
-                            editorInstance?.insertMedia(asset)
+                            editorInstance?.insertMedia(toJsMediaAsset(asset))
                             contentHtml = getCurrentEditorHtml()
                             isDirty = true
                             showMediaModal = false
@@ -1149,6 +1149,15 @@ private fun MediaLibraryModal(
             }
         }
     }
+}
+
+private fun toJsMediaAsset(asset: MediaAsset): dynamic {
+    val obj = js("{}")
+    obj.url = asset.url
+    obj.contentType = asset.contentType
+    obj.originalName = asset.originalName
+    obj.altText = asset.altText
+    return obj
 }
 
 private fun ensureAdminReaderLoaded(onReady: () -> Unit) {
