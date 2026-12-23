@@ -318,5 +318,29 @@ data class AppStrings(
     val homeCmsFooterCopyrightLabel: String,
     val homeCmsOpenNewTabLabel: String,
     val homeCmsBlogHeaderTitle: String,
-    val adminEditBlogHeader: String
+    val adminEditBlogHeader: String,
+
+    // Rich Blog Reader & Media Library
+    val blogCopyCode: String,
+    val blogCopiedCode: String,
+    val blogTocHeading: String,
+    val blogShareHeading: String,
+    val blogCopyLink: String,
+    val blogLinkCopied: String,
+    val blogRelatedHeading: String,
+    val blogPrevPost: String,
+    val blogNextPost: String,
+    val adminSplitView: String,
+    val adminZenMode: String,
+    val adminZenExit: String,
+    val adminMediaLibrary: String,
+    val adminMediaUpload: String,
+    val adminMediaUploading: String,
+    val adminMediaEmpty: String,
+    val adminMediaInsert: String,
+    val adminMediaSetCover: String,
+    val adminMediaDelete: String,
+    val adminUnsavedDraftFound: String,
+    val adminRestoreDraft: String,
+    val adminDiscardDraft: String
 )

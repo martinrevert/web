@@ -4,6 +4,7 @@ import ar.com.martinrevert.web.i18n.PostTranslator
 import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.MediaAsset
 import ar.com.martinrevert.web.model.PostTranslation
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -117,6 +118,21 @@ object BlogDatabase {
                         INDEX idx_comments_post_visible_created (post_id, visible, created_at ASC),
                         CONSTRAINT fk_comments_post
                             FOREIGN KEY (post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    """.trimIndent()
+                )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS blog_media (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        object_key VARCHAR(320) NOT NULL UNIQUE,
+                        original_name VARCHAR(180) NOT NULL,
+                        content_type VARCHAR(120) NOT NULL,
+                        size_bytes BIGINT NOT NULL,
+                        url VARCHAR(512) NOT NULL,
+                        alt_text VARCHAR(320) NOT NULL DEFAULT '',
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_media_created (created_at DESC)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                     """.trimIndent()
                 )
@@ -483,6 +499,80 @@ object BlogDatabase {
             authorName = getString("author_name"),
             content = getString("content"),
             visible = getInt("visible") == 1,
+            createdAt = getTimestamp("created_at")?.toInstant()?.toString() ?: ""
+        )
+    }
+
+    fun listMedia(): List<MediaAsset> {
+        val sql = "SELECT id, object_key, original_name, content_type, size_bytes, url, alt_text, created_at FROM blog_media ORDER BY created_at DESC, id DESC"
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                ps.executeQuery().use { rs ->
+                    buildList { while (rs.next()) add(rs.toMediaAsset()) }
+                }
+            }
+        }
+    }
+
+    fun getMediaById(id: Long): MediaAsset? {
+        val sql = "SELECT id, object_key, original_name, content_type, size_bytes, url, alt_text, created_at FROM blog_media WHERE id = ? LIMIT 1"
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                ps.setLong(1, id)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) rs.toMediaAsset() else null
+                }
+            }
+        }
+    }
+
+    fun insertMedia(
+        objectKey: String,
+        originalName: String,
+        contentType: String,
+        sizeBytes: Long,
+        url: String,
+        altText: String = ""
+    ): MediaAsset {
+        val sql = """
+            INSERT INTO blog_media (object_key, original_name, content_type, size_bytes, url, alt_text)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """.trimIndent()
+        val id = dataSource.connection.use { conn ->
+            conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).use { ps ->
+                ps.setString(1, objectKey)
+                ps.setString(2, originalName)
+                ps.setString(3, contentType)
+                ps.setLong(4, sizeBytes)
+                ps.setString(5, url)
+                ps.setString(6, altText)
+                ps.executeUpdate()
+                ps.generatedKeys.use { keys ->
+                    if (keys.next()) keys.getLong(1) else 0L
+                }
+            }
+        }
+        return getMediaById(id)!!
+    }
+
+    fun deleteMedia(id: Long): Boolean {
+        return dataSource.connection.use { conn ->
+            conn.prepareStatement("DELETE FROM blog_media WHERE id = ?").use { ps ->
+                ps.setLong(1, id)
+                ps.executeUpdate() > 0
+            }
+        }
+    }
+
+    private fun ResultSet.toMediaAsset(): MediaAsset {
+        return MediaAsset(
+            id = getLong("id"),
+            objectKey = getString("object_key"),
+            originalName = getString("original_name"),
+            contentType = getString("content_type"),
+            sizeBytes = getLong("size_bytes"),
+            url = getString("url"),
+            altText = getString("alt_text") ?: "",
             createdAt = getTimestamp("created_at")?.toInstant()?.toString() ?: ""
         )
     }

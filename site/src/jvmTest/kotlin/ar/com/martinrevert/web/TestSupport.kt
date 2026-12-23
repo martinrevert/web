@@ -52,9 +52,14 @@ object TestSupport {
         params: Map<String, String> = emptyMap(),
         headers: Map<String, List<String>> = emptyMap(),
         bodyText: String? = null,
+        bodyBytes: ByteArray? = null,
         contentType: String = "application/json"
     ): ApiContext {
-        val reqBody: Body? = bodyText?.let { bodyOf(it, contentType) }
+        val reqBody: Body? = when {
+            bodyBytes != null -> bodyOf(bodyBytes, contentType)
+            bodyText != null -> bodyOf(bodyText, contentType)
+            else -> null
+        }
         val details = Request.Connection.Details(
             scheme = "http",
             version = "HTTP/1.1",

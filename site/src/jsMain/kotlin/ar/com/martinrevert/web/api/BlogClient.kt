@@ -7,12 +7,14 @@ import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
 import ar.com.martinrevert.web.model.CommentVisibilityRequest
 import ar.com.martinrevert.web.model.CommentsResponse
+import ar.com.martinrevert.web.model.MediaAsset
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.w3c.fetch.Headers
 import org.w3c.fetch.RequestInit
+import org.w3c.files.File
 
 object BlogClient {
     private val json = Json {
@@ -117,6 +119,36 @@ object BlogClient {
     suspend fun deleteComment(id: Long): Boolean {
         val init = RequestInit(method = "DELETE")
         val res = window.fetch("/api/comments?id=$id", init).await()
+        if (!res.ok) {
+            val text = res.text().await()
+            throw IllegalStateException(parseError(text, res.status.toInt()))
+        }
+        return true
+    }
+
+    suspend fun fetchMedia(): List<MediaAsset> {
+        val res = window.fetch("/api/media").await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun uploadMedia(file: File, altText: String = ""): MediaAsset {
+        val encodedName = js("encodeURIComponent")(file.name) as String
+        val encodedAlt = js("encodeURIComponent")(altText) as String
+        val contentType = file.type.ifBlank { "application/octet-stream" }
+        val encodedMime = js("encodeURIComponent")(contentType) as String
+        val headers = Headers().apply { append("Content-Type", contentType) }
+        val init = RequestInit(method = "POST", headers = headers, body = file)
+        val res = window.fetch("/api/media?filename=$encodedName&contentType=$encodedMime&alt=$encodedAlt", init).await()
+        val text = res.text().await()
+        if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
+        return json.decodeFromString(text)
+    }
+
+    suspend fun deleteMedia(id: Long): Boolean {
+        val init = RequestInit(method = "DELETE")
+        val res = window.fetch("/api/media?id=$id", init).await()
         if (!res.ok) {
             val text = res.text().await()
             throw IllegalStateException(parseError(text, res.status.toInt()))

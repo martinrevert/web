@@ -11,14 +11,19 @@ import ar.com.martinrevert.web.i18n.LocalAppLangState
 import ar.com.martinrevert.web.model.BlogComment
 import ar.com.martinrevert.web.model.BlogPost
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.model.MediaAsset
 import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.InputType
+import org.jetbrains.compose.web.attributes.accept
 import org.jetbrains.compose.web.attributes.placeholder
 import org.jetbrains.compose.web.css.*
 import org.jetbrains.compose.web.dom.*
+import org.w3c.dom.HTMLInputElement
+import org.w3c.files.File
+import org.w3c.files.get
 
 @Page
 @Composable
@@ -49,12 +54,34 @@ fun AdminPage() {
     var published by remember { mutableStateOf(true) }
     var contentHtml by remember { mutableStateOf("") }
     var showPreview by remember { mutableStateOf(false) }
-    var quillInstance by remember { mutableStateOf<dynamic>(null) }
+    var splitView by remember { mutableStateOf(false) }
+    var zenMode by remember { mutableStateOf(false) }
+    var isDirty by remember { mutableStateOf(false) }
+    var showMediaModal by remember { mutableStateOf(false) }
+    var mediaAssets by remember { mutableStateOf<List<MediaAsset>>(emptyList()) }
+    var mediaLoading by remember { mutableStateOf(false) }
+    var mediaUploading by remember { mutableStateOf(false) }
+    var localDraftBanner by remember { mutableStateOf<String?>(null) }
+    var editorInstance by remember { mutableStateOf<dynamic>(null) }
+    var previewHostEl by remember { mutableStateOf<org.w3c.dom.HTMLElement?>(null) }
 
-    fun setQuillContent(html: String) {
+    val draftStorageKey = "mr_blog_unsaved_draft"
+
+    fun setEditorContent(html: String) {
         contentHtml = html
-        val q = quillInstance
-        if (q != null) q.root.innerHTML = html
+        val ed = editorInstance
+        if (ed != null) ed.setHtml(html)
+    }
+
+    fun getCurrentEditorHtml(): String {
+        val ed = editorInstance
+        return if (ed != null) (ed.getHtml() as? String) ?: contentHtml else contentHtml
+    }
+
+    fun clearLocalDraft() {
+        runCatching { window.localStorage.removeItem(draftStorageKey) }
+        localDraftBanner = null
+        isDirty = false
     }
 
     fun resetForm() {
@@ -66,8 +93,11 @@ fun AdminPage() {
         tagsText = ""
         seoDescription = ""
         published = true
-        setQuillContent("")
+        setEditorContent("")
         showPreview = false
+        splitView = false
+        zenMode = false
+        clearLocalDraft()
     }
 
     fun selectPost(p: BlogPost) {
@@ -79,9 +109,44 @@ fun AdminPage() {
         tagsText = p.tags.joinToString(", ")
         seoDescription = p.seoDescription
         published = p.published
-        setQuillContent(p.contentHtml)
+        setEditorContent(p.contentHtml)
         showPreview = false
         statusMsg = null
+        clearLocalDraft()
+    }
+
+    suspend fun reloadMedia() {
+        mediaLoading = true
+        runCatching { BlogClient.fetchMedia() }
+            .onSuccess { mediaAssets = it }
+            .onFailure {
+                isError = true
+                statusMsg = "Media error: ${it.message}"
+            }
+        mediaLoading = false
+    }
+
+    fun uploadFileAndMaybeInsert(file: File, insertIntoEditor: Boolean) {
+        if (mediaUploading) return
+        mediaUploading = true
+        scope.launch {
+            runCatching { BlogClient.uploadMedia(file) }
+                .onSuccess { asset ->
+                    mediaAssets = listOf(asset) + mediaAssets
+                    isError = false
+                    statusMsg = "S3: ${asset.originalName}"
+                    if (insertIntoEditor) {
+                        editorInstance?.insertMedia(asset)
+                        contentHtml = getCurrentEditorHtml()
+                        isDirty = true
+                    }
+                }
+                .onFailure {
+                    isError = true
+                    statusMsg = "Upload error: ${it.message}"
+                }
+            mediaUploading = false
+        }
     }
 
     suspend fun reloadPosts() {
@@ -109,6 +174,42 @@ fun AdminPage() {
     LaunchedEffect(Unit) {
         reloadPosts()
         reloadComments()
+        val savedDraft = runCatching { window.localStorage.getItem(draftStorageKey) }.getOrNull()
+        if (!savedDraft.isNullOrBlank()) {
+            localDraftBanner = savedDraft
+        }
+    }
+
+    LaunchedEffect(contentHtml, previewHostEl, showPreview, splitView) {
+        val host = previewHostEl
+        if (host != null && (showPreview || splitView)) {
+            host.innerHTML = contentHtml
+            ensureAdminReaderLoaded {
+                val opts = js("{}")
+                opts.copyLabel = s.blogCopyCode
+                opts.copiedLabel = s.blogCopiedCode
+                opts.lightbox = false
+                opts.highlight = true
+                js("window.BlogReader && window.BlogReader.enhance(host, opts)")
+            }
+        }
+    }
+
+    LaunchedEffect(isDirty, contentHtml, title) {
+        if (isDirty && (title.isNotBlank() || contentHtml.isNotBlank())) {
+            runCatching { window.localStorage.setItem(draftStorageKey, contentHtml) }
+        }
+    }
+
+    DisposableEffect(isDirty) {
+        val handler: (org.w3c.dom.events.Event) -> Unit = { e ->
+            if (isDirty) {
+                e.preventDefault()
+                js("e.returnValue = ''")
+            }
+        }
+        window.addEventListener("beforeunload", handler)
+        onDispose { window.removeEventListener("beforeunload", handler) }
     }
 
     LaunchedEffect(currentLang) {
@@ -296,15 +397,39 @@ fun AdminPage() {
                             }) {
                                 Text(if (editingId == null) s.adminCreateHeading else "${s.adminEditHeadingPrefix}$editingId")
                             }
-                            Button(attrs = {
-                                classes("btn-secondary")
-                                attr("type", "button")
-                                onClick {
-                                    val q = quillInstance
-                                    if (q != null) contentHtml = q.root.innerHTML as String
-                                    showPreview = !showPreview
-                                }
-                            }) { Text(if (showPreview) s.adminPreviewHide else s.adminPreviewShow) }
+                            Div(attrs = { style { display(DisplayStyle.Flex); gap(8.px); flexWrap(FlexWrap.Wrap) } }) {
+                                Button(attrs = {
+                                    classes("btn-secondary")
+                                    attr("type", "button")
+                                    onClick {
+                                        showMediaModal = true
+                                        scope.launch { reloadMedia() }
+                                    }
+                                }) { Text("☁ ${s.adminMediaLibrary}") }
+                                Button(attrs = {
+                                    classes(if (splitView) "btn-primary" else "btn-secondary")
+                                    attr("type", "button")
+                                    onClick {
+                                        contentHtml = getCurrentEditorHtml()
+                                        splitView = !splitView
+                                        if (splitView) showPreview = false
+                                    }
+                                }) { Text(s.adminSplitView) }
+                                Button(attrs = {
+                                    classes(if (zenMode) "btn-primary" else "btn-secondary")
+                                    attr("type", "button")
+                                    onClick { zenMode = !zenMode }
+                                }) { Text(if (zenMode) s.adminZenExit else s.adminZenMode) }
+                                Button(attrs = {
+                                    classes("btn-secondary")
+                                    attr("type", "button")
+                                    onClick {
+                                        contentHtml = getCurrentEditorHtml()
+                                        showPreview = !showPreview
+                                        if (showPreview) splitView = false
+                                    }
+                                }) { Text(if (showPreview) s.adminPreviewHide else s.adminPreviewShow) }
+                            }
                         }
 
                         FormField(s.adminLabelTitle) {
@@ -372,18 +497,74 @@ fun AdminPage() {
                             }
                         }
 
-                        Div(attrs = { style { marginBottom(20.px) } }) {
-                            Label(attrs = {
+                        if (localDraftBanner != null) {
+                            Div(attrs = {
                                 style {
-                                    display(DisplayStyle.Block)
-                                    fontSize(0.86.cssRem)
-                                    fontWeight(600)
-                                    property("color", "var(--text-secondary)")
+                                    display(DisplayStyle.Flex)
+                                    justifyContent(JustifyContent.SpaceBetween)
+                                    alignItems(AlignItems.Center)
+                                    gap(12.px)
+                                    flexWrap(FlexWrap.Wrap)
+                                    padding(12.px, 16.px)
+                                    marginBottom(16.px)
+                                    borderRadius(12.px)
+                                    property("background", "rgba(245,158,11,0.14)")
+                                    property("border", "1px solid var(--warning)")
+                                }
+                            }) {
+                                Span(attrs = { style { fontSize(0.88.cssRem); fontWeight(600) } }) { Text(s.adminUnsavedDraftFound) }
+                                Div(attrs = { style { display(DisplayStyle.Flex); gap(8.px) } }) {
+                                    Button(attrs = {
+                                        classes("btn-primary")
+                                        attr("type", "button")
+                                        style { padding(6.px, 12.px); fontSize(0.8.cssRem) }
+                                        onClick {
+                                            setEditorContent(localDraftBanner ?: "")
+                                            localDraftBanner = null
+                                            isDirty = true
+                                        }
+                                    }) { Text(s.adminRestoreDraft) }
+                                    Button(attrs = {
+                                        classes("btn-secondary")
+                                        attr("type", "button")
+                                        style { padding(6.px, 12.px); fontSize(0.8.cssRem) }
+                                        onClick { clearLocalDraft() }
+                                    }) { Text(s.adminDiscardDraft) }
+                                }
+                            }
+                        }
+
+                        Div(attrs = {
+                            if (zenMode) classes("editor-zen-overlay")
+                            style { marginBottom(20.px) }
+                        }) {
+                            Div(attrs = {
+                                style {
+                                    display(DisplayStyle.Flex)
+                                    justifyContent(JustifyContent.SpaceBetween)
+                                    alignItems(AlignItems.Center)
                                     marginBottom(8.px)
                                 }
-                            }) { Text(s.adminLabelContent) }
+                            }) {
+                                Label(attrs = {
+                                    style {
+                                        display(DisplayStyle.Block)
+                                        fontSize(0.86.cssRem)
+                                        fontWeight(600)
+                                        property("color", "var(--text-secondary)")
+                                    }
+                                }) { Text(s.adminLabelContent) }
+                                if (zenMode) {
+                                    Button(attrs = {
+                                        classes("btn-secondary")
+                                        attr("type", "button")
+                                        style { padding(6.px, 12.px); fontSize(0.82.cssRem) }
+                                        onClick { zenMode = false }
+                                    }) { Text(s.adminZenExit) }
+                                }
+                            }
 
-                            if (showPreview) {
+                            if (showPreview && !splitView) {
                                 Div(attrs = {
                                     classes("prose")
                                     style {
@@ -391,25 +572,59 @@ fun AdminPage() {
                                         borderRadius(14.px)
                                         property("background", "var(--bg-elevated)")
                                         property("border", "1px solid var(--glass-border-strong)")
-                                        minHeight(320.px)
+                                        minHeight(360.px)
                                     }
                                     ref { el ->
-                                        el.innerHTML = contentHtml
-                                        onDispose {}
+                                        previewHostEl = el
+                                        onDispose { previewHostEl = null }
                                     }
                                 })
                             } else {
                                 Div(attrs = {
-                                    id("quill-editor-host")
-                                    ref { el ->
-                                        loadQuillAndInit(el, contentHtml, s.adminEditorPlaceholder, { q ->
-                                            quillInstance = q
-                                        }) { updatedHtml ->
-                                            contentHtml = updatedHtml
+                                    if (splitView) classes("editor-split-grid")
+                                }) {
+                                    Div(attrs = {
+                                        id("tiptap-editor-host")
+                                        ref { el ->
+                                            loadTipTapAndInit(
+                                                hostElement = el,
+                                                initialHtml = contentHtml,
+                                                placeholderText = s.adminEditorPlaceholder,
+                                                onReady = { ed -> editorInstance = ed },
+                                                onChange = { updatedHtml ->
+                                                    contentHtml = updatedHtml
+                                                    isDirty = true
+                                                },
+                                                onUploadFile = { file -> uploadFileAndMaybeInsert(file, insertIntoEditor = true) },
+                                                onOpenMediaLibrary = {
+                                                    showMediaModal = true
+                                                    scope.launch { reloadMedia() }
+                                                }
+                                            )
+                                            onDispose {
+                                                editorInstance?.destroy()
+                                                editorInstance = null
+                                            }
                                         }
-                                        onDispose { quillInstance = null }
+                                    })
+
+                                    if (splitView) {
+                                        Div(attrs = {
+                                            classes("prose")
+                                            style {
+                                                padding(24.px)
+                                                borderRadius(14.px)
+                                                property("background", "var(--bg-elevated)")
+                                                property("border", "1px solid var(--glass-border-strong)")
+                                                minHeight(360.px)
+                                            }
+                                            ref { el ->
+                                                previewHostEl = el
+                                                onDispose { previewHostEl = null }
+                                            }
+                                        })
                                     }
-                                })
+                                }
                             }
                         }
 
@@ -510,7 +725,7 @@ fun AdminPage() {
                                     if (saving) attr("disabled", "true")
                                     onClick {
                                         if (saving) return@onClick
-                                        val currentHtml = (quillInstance?.root?.innerHTML as? String) ?: contentHtml
+                                        val currentHtml = getCurrentEditorHtml()
                                         if (title.isBlank()) {
                                             isError = true
                                             statusMsg = s.adminTitleRequired
@@ -604,6 +819,40 @@ fun AdminPage() {
                     },
                     s = s
                 )
+
+                if (showMediaModal) {
+                    MediaLibraryModal(
+                        assets = mediaAssets,
+                        loading = mediaLoading,
+                        uploading = mediaUploading,
+                        s = s,
+                        onClose = { showMediaModal = false },
+                        onUpload = { file -> uploadFileAndMaybeInsert(file, insertIntoEditor = false) },
+                        onInsert = { asset ->
+                            editorInstance?.insertMedia(asset)
+                            contentHtml = getCurrentEditorHtml()
+                            isDirty = true
+                            showMediaModal = false
+                        },
+                        onSetCover = { asset ->
+                            coverImageUrl = asset.url
+                            isDirty = true
+                            showMediaModal = false
+                        },
+                        onDelete = { asset ->
+                            scope.launch {
+                                runCatching { BlogClient.deleteMedia(asset.id) }
+                                    .onSuccess {
+                                        mediaAssets = mediaAssets.filterNot { it.id == asset.id }
+                                    }
+                                    .onFailure { err ->
+                                        isError = true
+                                        statusMsg = err.message
+                                    }
+                            }
+                        }
+                    )
+                }
                 }
             }
         }
@@ -771,74 +1020,190 @@ private fun FormField(label: String, content: @Composable () -> Unit) {
     }
 }
 
-private fun loadQuillAndInit(
+@Composable
+private fun MediaLibraryModal(
+    assets: List<MediaAsset>,
+    loading: Boolean,
+    uploading: Boolean,
+    s: AppStrings,
+    onClose: () -> Unit,
+    onUpload: (File) -> Unit,
+    onInsert: (MediaAsset) -> Unit,
+    onSetCover: (MediaAsset) -> Unit,
+    onDelete: (MediaAsset) -> Unit
+) {
+    Div(attrs = {
+        style {
+            position(Position.Fixed)
+            top(0.px); left(0.px); right(0.px); bottom(0.px)
+            property("z-index", "110")
+            property("background", "rgba(2,6,23,0.8)")
+            display(DisplayStyle.Flex)
+            alignItems(AlignItems.Center)
+            justifyContent(JustifyContent.Center)
+            padding(20.px)
+        }
+        onClick { onClose() }
+    }) {
+        Div(attrs = {
+            classes("glass-card")
+            style {
+                width(100.percent)
+                maxWidth(900.px)
+                maxHeight(85.vh)
+                overflowY("auto")
+                padding(24.px)
+            }
+            onClick { it.stopPropagation() }
+        }) {
+            Div(attrs = {
+                style {
+                    display(DisplayStyle.Flex)
+                    justifyContent(JustifyContent.SpaceBetween)
+                    alignItems(AlignItems.Center)
+                    flexWrap(FlexWrap.Wrap)
+                    gap(12.px)
+                    marginBottom(18.px)
+                }
+            }) {
+                H2(attrs = { classes("font-display"); style { margin(0.px); fontSize(1.25.cssRem) } }) {
+                    Text("☁ ${s.adminMediaLibrary}")
+                }
+                Div(attrs = { style { display(DisplayStyle.Flex); gap(10.px); alignItems(AlignItems.Center) } }) {
+                    Label(attrs = { classes("btn-primary"); style { cursor("pointer"); padding(8.px, 14.px); fontSize(0.84.cssRem) } }) {
+                        Text(if (uploading) s.adminMediaUploading else "+ ${s.adminMediaUpload}")
+                        Input(type = InputType.File, attrs = {
+                            accept("image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm")
+                            style { display(DisplayStyle.None) }
+                            onChange { ev ->
+                                val input = ev.target as? HTMLInputElement
+                                val file = input?.files?.get(0)
+                                if (file != null) onUpload(file)
+                                input?.value = ""
+                            }
+                        })
+                    }
+                    Button(attrs = { classes("btn-secondary"); attr("type", "button"); onClick { onClose() } }) { Text("✕") }
+                }
+            }
+
+            if (loading) {
+                P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.adminLoading) }
+            } else if (assets.isEmpty()) {
+                P(attrs = { style { property("color", "var(--text-muted)") } }) { Text(s.adminMediaEmpty) }
+            } else {
+                Div(attrs = { classes("bento-grid") }) {
+                    assets.forEach { asset ->
+                        val isVideo = asset.contentType.startsWith("video/")
+                        Div(attrs = {
+                            classes("col-span-4")
+                            style {
+                                padding(10.px)
+                                borderRadius(12.px)
+                                property("background", "var(--bg-elevated)")
+                                property("border", "1px solid var(--glass-border)")
+                                display(DisplayStyle.Flex)
+                                flexDirection(FlexDirection.Column)
+                                gap(8.px)
+                            }
+                        }) {
+                            if (isVideo) {
+                                Video(attrs = {
+                                    attr("src", asset.url)
+                                    attr("preload", "metadata")
+                                    style { width(100.percent); height(130.px); property("object-fit", "cover"); borderRadius(8.px) }
+                                })
+                            } else {
+                                Img(src = asset.url, alt = asset.altText.ifBlank { asset.originalName }, attrs = {
+                                    style { width(100.percent); height(130.px); property("object-fit", "cover"); borderRadius(8.px) }
+                                })
+                            }
+                            Div(attrs = {
+                                style { fontSize(0.76.cssRem); property("color", "var(--text-secondary)"); property("word-break", "break-all") }
+                            }) { Text(asset.originalName) }
+                            Div(attrs = { style { display(DisplayStyle.Flex); gap(6.px); flexWrap(FlexWrap.Wrap) } }) {
+                                Button(attrs = {
+                                    classes("btn-primary")
+                                    attr("type", "button")
+                                    style { padding(4.px, 9.px); fontSize(0.75.cssRem) }
+                                    onClick { onInsert(asset) }
+                                }) { Text(s.adminMediaInsert) }
+                                if (!isVideo) {
+                                    Button(attrs = {
+                                        classes("btn-secondary")
+                                        attr("type", "button")
+                                        style { padding(4.px, 9.px); fontSize(0.75.cssRem) }
+                                        onClick { onSetCover(asset) }
+                                    }) { Text(s.adminMediaSetCover) }
+                                }
+                                Button(attrs = {
+                                    classes("btn-danger")
+                                    attr("type", "button")
+                                    style { padding(4.px, 9.px); fontSize(0.75.cssRem) }
+                                    onClick { onDelete(asset) }
+                                }) { Text(s.adminMediaDelete) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ensureAdminReaderLoaded(onReady: () -> Unit) {
+    if (js("typeof window.BlogReader !== 'undefined'") as Boolean) {
+        onReady()
+        return
+    }
+    val existing = document.getElementById("blog-reader-js")
+    if (existing != null) {
+        existing.addEventListener("load", { onReady() })
+        return
+    }
+    val script = document.createElement("script")
+    script.id = "blog-reader-js"
+    script.setAttribute("src", "/blog-reader.js")
+    script.addEventListener("load", { onReady() })
+    document.head?.appendChild(script)
+}
+
+private fun loadTipTapAndInit(
     hostElement: org.w3c.dom.HTMLElement,
     initialHtml: String,
     placeholderText: String,
     onReady: (dynamic) -> Unit,
-    onChange: (String) -> Unit
+    onChange: (String) -> Unit,
+    onUploadFile: (File) -> Unit,
+    onOpenMediaLibrary: () -> Unit
 ) {
-    if (document.getElementById("quill-css") == null) {
-        val link = document.createElement("link")
-        link.id = "quill-css"
-        link.setAttribute("rel", "stylesheet")
-        link.setAttribute("href", "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css")
-        document.head?.appendChild(link)
+    fun mountNow() {
+        val opts = js("{}")
+        opts.initialHtml = initialHtml
+        opts.placeholder = placeholderText
+        opts.onChange = { html: String -> onChange(html) }
+        opts.onUploadFile = { file: File -> onUploadFile(file) }
+        opts.onOpenMediaLibrary = { onOpenMediaLibrary() }
+        val instance = js("window.BlogEditor && window.BlogEditor.mount(hostElement, opts)")
+        if (instance != null && instance != undefined) {
+            onReady(instance)
+        }
     }
 
-    if (js("typeof window.Quill !== 'undefined'") as Boolean) {
-        onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
+    if (js("typeof window.BlogEditor !== 'undefined'") as Boolean) {
+        mountNow()
         return
     }
 
-    val existingScript = document.getElementById("quill-js")
+    val existingScript = document.getElementById("tiptap-editor-js")
     if (existingScript != null) {
-        existingScript.addEventListener("load", {
-            onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
-        })
+        existingScript.addEventListener("load", { mountNow() })
         return
     }
 
     val script = document.createElement("script")
-    script.id = "quill-js"
-    script.setAttribute("src", "https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js")
-    script.addEventListener("load", {
-        onReady(initQuillEditor(hostElement, initialHtml, placeholderText, onChange))
-    })
+    script.id = "tiptap-editor-js"
+    script.setAttribute("src", "/blog-editor.bundle.js")
+    script.addEventListener("load", { mountNow() })
     document.head?.appendChild(script)
-}
-
-private fun initQuillEditor(
-    hostElement: org.w3c.dom.HTMLElement,
-    initialHtml: String,
-    placeholderText: String,
-    onChange: (String) -> Unit
-): dynamic {
-    hostElement.innerHTML = ""
-    val editorDiv = document.createElement("div")
-    hostElement.appendChild(editorDiv)
-
-    val toolbarOptions = arrayOf(
-        arrayOf(js("{ header: [1, 2, 3, false] }")),
-        arrayOf("bold", "italic", "underline", "strike"),
-        arrayOf("blockquote", "code-block"),
-        arrayOf(js("{ list: 'ordered' }"), js("{ list: 'bullet' }")),
-        arrayOf("link", "image"),
-        arrayOf("clean")
-    )
-    val options = js("{}")
-    options.theme = "snow"
-    options.placeholder = placeholderText
-    options.modules = js("{}")
-    options.modules.toolbar = toolbarOptions
-
-    val quillCtor = js("window.Quill")
-    if (quillCtor == undefined) return null
-
-    val q = js("new quillCtor(editorDiv, options)")
-    q.root.innerHTML = initialHtml
-    q.on("text-change") {
-        onChange(q.root.innerHTML as String)
-    }
-    return q
 }

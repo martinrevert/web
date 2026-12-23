@@ -18,11 +18,12 @@ class PublicAssetsValidationTest {
     private val publicDir = File("src/jsMain/resources/public")
 
     @Test
-    fun robotsTxtHasSitemapAndNoInvalidDirectives() {
+    fun robotsTxtHasSitemapAndAllowsLlmCrawlers() {
         val content = File(publicDir, "robots.txt").readText()
         assertTrue(content.contains("User-agent: *"))
-        assertTrue(content.contains("Disallow: /llms.txt"))
+        assertTrue(content.contains("Allow: /"))
         assertTrue(content.contains("Allow: /llms.txt"))
+        assertFalse(content.contains("Disallow: /llms.txt"), "LLM bots and /llms.txt must be allowed for AEO/SEO")
         assertTrue(content.contains("Sitemap: https://martinrevert.com.ar/api/sitemap"))
         assertFalse(content.contains("Agentmap:"), "Agentmap is not a valid robots.txt directive")
     }

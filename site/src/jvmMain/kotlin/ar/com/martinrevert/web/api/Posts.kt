@@ -4,6 +4,7 @@ import ar.com.martinrevert.web.db.BlogDatabase
 import ar.com.martinrevert.web.i18n.PostTranslator
 import ar.com.martinrevert.web.model.ApiResponse
 import ar.com.martinrevert.web.model.BlogPostRequest
+import ar.com.martinrevert.web.security.HtmlSanitizer
 import com.varabyte.kobweb.api.Api
 import com.varabyte.kobweb.api.ApiContext
 import com.varabyte.kobweb.api.http.HttpMethod
@@ -61,12 +62,13 @@ suspend fun posts(ctx: ApiContext) {
                     ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Empty body")), "application/json")
                     return
                 }
-                val req = json.decodeFromString<BlogPostRequest>(rawBody)
-                if (req.title.isBlank()) {
+                val rawReq = json.decodeFromString<BlogPostRequest>(rawBody)
+                if (rawReq.title.isBlank()) {
                     ctx.res.status = 400
                     ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Title is required")), "application/json")
                     return
                 }
+                val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
                 val created = BlogDatabase.createPost(req)
                 val translations = PostTranslator.translate(req)
                 BlogDatabase.saveTranslations(created.id, translations)
@@ -83,7 +85,8 @@ suspend fun posts(ctx: ApiContext) {
                     return
                 }
                 val rawBody = ctx.req.body?.text() ?: ""
-                val req = json.decodeFromString<BlogPostRequest>(rawBody)
+                val rawReq = json.decodeFromString<BlogPostRequest>(rawBody)
+                val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
                 val updated = BlogDatabase.updatePost(id, req)
                 if (updated == null) {
                     ctx.res.status = 404

@@ -15,6 +15,9 @@ kotlin-js-store
 # Kotlin
 .kotlin
 
+# Editor bundler dependencies
+editor/node_modules/
+
 # Secrets & local overrides
 .env
 .env.*

@@ -198,4 +198,25 @@ class BlogDatabaseTest {
         assertEquals(1, BlogDatabase.estimateReadingMinutes("<p>Hello world</p>"))
         assertEquals(2, BlogDatabase.estimateReadingMinutes("<p>" + "word ".repeat(201) + "</p>"))
     }
+
+    @Test
+    fun blogMediaCrudLifecycle() {
+        assertTrue(BlogDatabase.listMedia().isEmpty())
+        val saved = BlogDatabase.insertMedia(
+            objectKey = "blog/2026/12/sample.webp",
+            originalName = "sample.webp",
+            contentType = "image/webp",
+            sizeBytes = 2048L,
+            url = "/api/media?key=blog/2026/12/sample.webp",
+            altText = "Sample alt"
+        )
+        assertTrue(saved.id > 0)
+        assertEquals("sample.webp", saved.originalName)
+        assertEquals("Sample alt", saved.altText)
+        assertEquals(1, BlogDatabase.listMedia().size)
+        assertNotNull(BlogDatabase.getMediaById(saved.id))
+        assertTrue(BlogDatabase.deleteMedia(saved.id))
+        assertFalse(BlogDatabase.deleteMedia(saved.id))
+        assertNull(BlogDatabase.getMediaById(saved.id))
+    }
 }
