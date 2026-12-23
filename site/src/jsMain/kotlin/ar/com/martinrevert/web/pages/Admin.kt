@@ -136,9 +136,18 @@ fun AdminPage() {
                     isError = false
                     statusMsg = "S3: ${asset.originalName}"
                     if (insertIntoEditor) {
-                        editorInstance?.insertMedia(toJsMediaAsset(asset))
-                        contentHtml = getCurrentEditorHtml()
-                        isDirty = true
+                        val inserted = insertMediaAssetIntoEditor(
+                            editorInstance = editorInstance,
+                            asset = asset,
+                            currentHtml = getCurrentEditorHtml(),
+                            onUpdateHtml = { updated ->
+                                contentHtml = updated
+                                isDirty = true
+                            }
+                        )
+                        if (inserted) {
+                            statusMsg = "S3: ${asset.originalName}"
+                        }
                     }
                 }
                 .onFailure {
@@ -829,9 +838,21 @@ fun AdminPage() {
                         onClose = { showMediaModal = false },
                         onUpload = { file -> uploadFileAndMaybeInsert(file, insertIntoEditor = false) },
                         onInsert = { asset ->
-                            editorInstance?.insertMedia(toJsMediaAsset(asset))
-                            contentHtml = getCurrentEditorHtml()
-                            isDirty = true
+                            val wasNull = editorInstance == null
+                            insertMediaAssetIntoEditor(
+                                editorInstance = editorInstance,
+                                asset = asset,
+                                currentHtml = getCurrentEditorHtml(),
+                                onUpdateHtml = { updated ->
+                                    contentHtml = updated
+                                    isDirty = true
+                                }
+                            )
+                            if (wasNull || showPreview) {
+                                showPreview = false
+                            }
+                            isError = false
+                            statusMsg = "${s.adminMediaInsert}: ${asset.originalName}"
                             showMediaModal = false
                         },
                         onSetCover = { asset ->
@@ -1149,6 +1170,39 @@ private fun MediaLibraryModal(
             }
         }
     }
+}
+
+private fun buildMediaHtml(asset: MediaAsset): String {
+    val safeAlt = asset.altText.ifBlank { asset.originalName }.replace("\"", "&quot;")
+    return if (asset.contentType.startsWith("video/")) {
+        """<div class="video-embed"><video controls preload="metadata" src="${asset.url}" title="$safeAlt"></video></div>"""
+    } else {
+        """<figure class="media-figure media-align-center w-100"><img src="${asset.url}" alt="$safeAlt" loading="lazy" decoding="async"></figure>"""
+    }
+}
+
+private fun insertMediaAssetIntoEditor(
+    editorInstance: dynamic,
+    asset: MediaAsset,
+    currentHtml: String,
+    onUpdateHtml: (String) -> Unit
+): Boolean {
+    if (editorInstance != null) {
+        val result = runCatching {
+            editorInstance.insertMedia(toJsMediaAsset(asset)) as? Boolean == true
+        }.getOrDefault(false)
+        if (result) {
+            val nextHtml = (editorInstance.getHtml() as? String) ?: currentHtml
+            onUpdateHtml(nextHtml)
+            return true
+        }
+    }
+    val appended = currentHtml + buildMediaHtml(asset)
+    onUpdateHtml(appended)
+    if (editorInstance != null) {
+        runCatching { editorInstance.setHtml(appended) }
+    }
+    return true
 }
 
 private fun toJsMediaAsset(asset: MediaAsset): dynamic {

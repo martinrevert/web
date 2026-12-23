@@ -494,26 +494,64 @@ function mount(hostElement, opts = {}) {
       updateStatus();
     },
     insertMedia: (asset) => {
-      if (!asset || !asset.url) return;
+      if (!asset || !asset.url) return false;
       const isVideo = (asset.contentType || '').startsWith('video/');
-      if (isVideo) {
-        editor.chain().focus().insertContent({
-          type: 'videoEmbed',
-          attrs: { provider: 'local', src: asset.url, title: asset.originalName || 'Video' },
-        }).run();
-      } else {
-        editor.chain().focus().insertContent({
-          type: 'mediaFigure',
-          attrs: {
-            src: asset.url,
-            alt: asset.altText || asset.originalName || '',
-            caption: '',
-            align: 'center',
-            width: 100,
-          },
-        }).run();
+      const safeUrl = String(asset.url);
+      const safeAlt = String(asset.altText || asset.originalName || '').replace(/"/g, '&quot;');
+      const fallbackHtml = isVideo
+        ? `<div class="video-embed"><video controls preload="metadata" src="${safeUrl}" title="${safeAlt}"></video></div>`
+        : `<figure class="media-figure media-align-center w-100"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy" decoding="async"></figure>`;
+
+      if (sourceMode) {
+        sourceArea.value = (sourceArea.value ? sourceArea.value + '\n' : '') + fallbackHtml;
+        opts.onChange?.(sourceArea.value);
+        return true;
       }
+
+      const nodeJson = isVideo
+        ? {
+            type: 'videoEmbed',
+            attrs: { provider: 'local', src: safeUrl, title: asset.originalName || 'Video' },
+          }
+        : {
+            type: 'mediaFigure',
+            attrs: {
+              src: safeUrl,
+              alt: asset.altText || asset.originalName || '',
+              caption: '',
+              align: 'center',
+              width: 100,
+            },
+          };
+
+      let inserted = false;
+      try {
+        const { doc, selection } = editor.state;
+        const pos = selection.$from && selection.$from.depth >= 1
+          ? selection.$from.after(1)
+          : doc.content.size;
+        const targetPos = Number.isFinite(pos) ? Math.min(pos, doc.content.size) : doc.content.size;
+        inserted = editor.chain().focus().insertContentAt(targetPos, nodeJson).run();
+      } catch (_err) {
+        inserted = false;
+      }
+
+      if (!inserted) {
+        try {
+          inserted = editor.chain().insertContentAt(editor.state.doc.content.size, nodeJson).run();
+        } catch (_err) {
+          inserted = false;
+        }
+      }
+
+      if (!inserted) {
+        editor.commands.setContent((editor.getHTML() || '') + fallbackHtml, true);
+        inserted = true;
+      }
+
       opts.onChange?.(editor.getHTML());
+      updateStatus();
+      return inserted;
     },
     getStats,
     toggleSource,
