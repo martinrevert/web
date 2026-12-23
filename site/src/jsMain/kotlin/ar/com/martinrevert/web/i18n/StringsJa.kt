@@ -87,7 +87,7 @@ val StringsJa = AppStrings(
     blogPostGoList = "記事一覧へ",
     blogByAuthor = "著者：Martin Revert",
 
-    adminPill = "CMS · Quill 2 WYSIWYG + MariaDB + 8言語自動翻訳",
+    adminPill = "CMS · TipTap + MariaDB + 8言語自動翻訳",
     adminTitle = "コンテンツ管理",
     adminNewPost = "+ 新規記事",
     adminViewBlog = "ブログを見る ↗",
@@ -109,7 +109,7 @@ val StringsJa = AppStrings(
     adminLabelCover = "カバー画像URL（任意）",
     adminLabelSeo = "SEO メタディスクリプション（最大160文字）",
     adminPlaceholderSeo = "検索エンジンとAIクローラー向けに最適化された説明",
-    adminLabelContent = "本文（Quill 2 WYSIWYG エディタ）",
+    adminLabelContent = "本文（TipTap WYSIWYG エディタ）",
     adminEditorPlaceholder = "ここに記事本文を入力してください...",
     adminPublishedLabel = "公開（ブログに表示）",
     adminDraftLabel = "下書きとして保存",

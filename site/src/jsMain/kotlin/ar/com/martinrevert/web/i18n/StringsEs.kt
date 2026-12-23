@@ -87,7 +87,7 @@ val StringsEs = AppStrings(
     blogPostGoList = "Ir al listado",
     blogByAuthor = "Por Martin Revert",
 
-    adminPill = "CMS · Quill 2 WYSIWYG + MariaDB + Auto-i18n (8 idiomas)",
+    adminPill = "CMS · TipTap + MariaDB + Auto-i18n (8 idiomas)",
     adminTitle = "Panel de Contenidos",
     adminNewPost = "+ Nuevo artículo",
     adminViewBlog = "Ver Blog ↗",
@@ -109,7 +109,7 @@ val StringsEs = AppStrings(
     adminLabelCover = "Imagen de portada (URL opcional)",
     adminLabelSeo = "SEO Meta Description (máx. 160 caracteres)",
     adminPlaceholderSeo = "Descripción optimizada para Google y crawlers IA",
-    adminLabelContent = "Contenido (Editor WYSIWYG Quill 2)",
+    adminLabelContent = "Contenido (Editor WYSIWYG TipTap)",
     adminEditorPlaceholder = "Escribí tu artículo acá con formato enriquecido...",
     adminPublishedLabel = "Publicado (visible en el blog)",
     adminDraftLabel = "Guardar como borrador",

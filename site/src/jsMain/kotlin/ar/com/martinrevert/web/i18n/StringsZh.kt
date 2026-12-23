@@ -87,7 +87,7 @@ val StringsZh = AppStrings(
     blogPostGoList = "返回文章列表",
     blogByAuthor = "作者：Martin Revert",
 
-    adminPill = "CMS · Quill 2 富文本 + MariaDB + 自动8语翻译",
+    adminPill = "CMS · TipTap + MariaDB + 自动8语翻译",
     adminTitle = "内容管理面板",
     adminNewPost = "+ 新建文章",
     adminViewBlog = "查看博客 ↗",
@@ -109,7 +109,7 @@ val StringsZh = AppStrings(
     adminLabelCover = "封面图片 URL（可选）",
     adminLabelSeo = "SEO 元描述（最多 160 字符）",
     adminPlaceholderSeo = "面向搜索引擎与 AI 爬虫优化的描述",
-    adminLabelContent = "正文（Quill 2 可视化编辑器）",
+    adminLabelContent = "正文（TipTap 可视化编辑器）",
     adminEditorPlaceholder = "在此撰写富文本文章...",
     adminPublishedLabel = "已发布（在博客公开可见）",
     adminDraftLabel = "保存为草稿",

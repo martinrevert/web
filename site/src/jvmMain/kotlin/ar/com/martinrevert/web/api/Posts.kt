@@ -13,6 +13,8 @@ import com.varabyte.kobweb.api.http.bodyOf
 import com.varabyte.kobweb.api.http.text
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -110,12 +112,82 @@ internal object BlogTranslationManager {
     }
 }
 
+internal class SseTranslationInputStream(
+    private val postId: Long,
+    private val statusProvider: (Long) -> BlogTranslationJobStatus = { BlogTranslationManager.getStatus(it) },
+    private val pollIntervalMs: Long = 1000L,
+    private val maxDurationMs: Long = 90_000L
+) : InputStream() {
+    private val startedAt = System.currentTimeMillis()
+    private var buffer: ByteArray = ByteArray(0)
+    private var pos: Int = 0
+    private var done: Boolean = false
+    private var sentFirst: Boolean = false
+
+    private fun nextChunk(): Boolean {
+        if (done) return false
+        if (sentFirst) {
+            if (System.currentTimeMillis() - startedAt >= maxDurationMs) {
+                done = true
+                return false
+            }
+            try {
+                Thread.sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                done = true
+                return false
+            }
+        }
+        val status = statusProvider(postId)
+        val payload = "event: translation\ndata: ${json.encodeToString(status)}\n\n"
+        buffer = payload.toByteArray(StandardCharsets.UTF_8)
+        pos = 0
+        sentFirst = true
+        if (status.status != "RUNNING") {
+            done = true
+        }
+        return true
+    }
+
+    override fun read(): Int {
+        while (pos >= buffer.size) {
+            if (!nextChunk()) return -1
+        }
+        return buffer[pos++].toInt() and 0xFF
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        while (pos >= buffer.size) {
+            if (!nextChunk()) return -1
+        }
+        val count = minOf(len, buffer.size - pos)
+        System.arraycopy(buffer, pos, b, off, count)
+        pos += count
+        return count
+    }
+}
+
 @Api
 suspend fun posts(ctx: ApiContext) {
     try {
         when (ctx.req.method) {
             HttpMethod.GET -> {
-                if (ctx.req.params["action"] == "translation_status") {
+                val action = ctx.req.params["action"]
+                if (action == "translation_stream") {
+                    val id = ctx.req.params["id"]?.toLongOrNull()
+                    if (id == null) {
+                        ctx.res.status = 400
+                        ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Missing id parameter")), "application/json")
+                        return
+                    }
+                    ctx.res.headers["Content-Type"] = "text/event-stream; charset=utf-8"
+                    ctx.res.headers["Cache-Control"] = "no-cache, no-transform"
+                    ctx.res.headers["X-Accel-Buffering"] = "no"
+                    ctx.res.body = bodyOf(SseTranslationInputStream(id), "text/event-stream; charset=utf-8")
+                    return
+                }
+                if (action == "translation_status") {
                     val id = ctx.req.params["id"]?.toLongOrNull()
                     if (id == null) {
                         ctx.res.status = 400

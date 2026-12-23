@@ -164,6 +164,52 @@ class PostsTranslationSkipTest {
             val asyncId = json.decodeFromString<BlogPost>(queuedCtx.res.body!!.text()).id
             val runningOrErr = BlogTranslationManager.getStatus(asyncId).status
             assertTrue(runningOrErr == "RUNNING" || runningOrErr == "ERROR" || runningOrErr == "DONE")
+
+            // 7. SSE translation_stream endpoint & SseTranslationInputStream
+            val badStreamCtx = TestSupport.apiContext(
+                method = HttpMethod.GET,
+                params = mapOf("action" to "translation_stream")
+            )
+            posts(badStreamCtx)
+            assertEquals(400, badStreamCtx.res.status)
+
+            val streamCtx = TestSupport.apiContext(
+                method = HttpMethod.GET,
+                params = mapOf("action" to "translation_stream", "id" to created.id.toString())
+            )
+            posts(streamCtx)
+            assertEquals(200, streamCtx.res.status)
+            assertEquals("text/event-stream; charset=utf-8", streamCtx.res.headers["Content-Type"])
+            val sseText = streamCtx.res.body!!.text()
+            assertTrue(sseText.contains("event: translation"))
+            assertTrue(sseText.contains("data: "))
+
+            var seq = 0
+            val multiStream = SseTranslationInputStream(
+                postId = 1L,
+                statusProvider = {
+                    seq++
+                    ar.com.martinrevert.web.model.BlogTranslationJobStatus(
+                        postId = 1L,
+                        status = if (seq < 2) "RUNNING" else "DONE",
+                        translatedCount = if (seq < 2) 0 else 8
+                    )
+                },
+                pollIntervalMs = 1L,
+                maxDurationMs = 200L
+            )
+            val bytes = multiStream.readBytes()
+            val multiText = String(bytes)
+            assertTrue(multiText.contains("\"RUNNING\""))
+            assertTrue(multiText.contains("\"DONE\""))
+            // Single-byte read path & zero-length read
+            val oneByteStream = SseTranslationInputStream(
+                postId = 1L,
+                statusProvider = { ar.com.martinrevert.web.model.BlogTranslationJobStatus(postId = 1L, status = "DONE") },
+                pollIntervalMs = 1L
+            )
+            assertEquals(0, oneByteStream.read(ByteArray(4), 0, 0))
+            assertTrue(oneByteStream.read() > 0)
         } finally {
             server.stop(0)
         }

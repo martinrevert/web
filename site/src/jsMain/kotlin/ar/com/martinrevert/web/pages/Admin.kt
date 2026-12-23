@@ -16,7 +16,7 @@ import ar.com.martinrevert.web.model.MediaAsset
 import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
 import kotlinx.browser.window
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.InputType
 import org.jetbrains.compose.web.attributes.accept
@@ -166,10 +166,9 @@ fun AdminPage() {
         runCatching { BlogClient.fetchPosts(includeDrafts = true) }
             .onSuccess { posts = it }
             .onFailure {
-                if (it !is kotlinx.coroutines.CancellationException) {
-                    isError = true
-                    statusMsg = "${s.blogErrorPrefix}${it.message}"
-                }
+                if (it is CancellationException) throw it
+                isError = true
+                statusMsg = "${s.blogErrorPrefix}${it.message}"
             }
         loading = false
     }
@@ -179,6 +178,7 @@ fun AdminPage() {
         runCatching { BlogClient.fetchAllComments() }
             .onSuccess { comments = it }
             .onFailure {
+                if (it is CancellationException) throw it
                 isError = true
                 statusMsg = "${s.blogErrorPrefix}${it.message}"
             }
@@ -226,25 +226,34 @@ fun AdminPage() {
         onDispose { window.removeEventListener("beforeunload", handler) }
     }
 
-    LaunchedEffect(translationJob?.postId, translationJob?.status) {
-        val job = translationJob ?: return@LaunchedEffect
-        if (job.status != "RUNNING" || job.postId <= 0) return@LaunchedEffect
-        while (true) {
-            delay(2500)
-            val updated = runCatching { BlogClient.fetchTranslationStatus(job.postId) }.getOrNull() ?: continue
-            if (updated.status != "RUNNING") {
-                if (updated.status == "DONE") {
-                    isError = false
-                    statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedCount}/8 · ${updated.elapsedSeconds}s)"
-                    scope.launch { reloadPosts() }
-                } else if (updated.status == "ERROR") {
-                    isError = true
-                    statusMsg = updated.message.ifBlank { s.homeCmsTranslationErrorPrefix }
-                }
-                translationJob = updated
-                break
+    DisposableEffect(translationJob?.postId, translationJob?.status) {
+        val job = translationJob
+        if (job == null || job.status != "RUNNING" || job.postId <= 0) {
+            return@DisposableEffect onDispose {}
+        }
+        val es = openTranslationEventSource(
+            postId = job.postId,
+            onEvent = { jsonPayload ->
+                runCatching { BlogClient.decodeTranslationStatus(jsonPayload) }
+                    .onSuccess { updated ->
+                        if (updated.status != "RUNNING") {
+                            if (updated.status == "DONE") {
+                                isError = false
+                                statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedCount}/8 · ${updated.elapsedSeconds}s)"
+                                scope.launch { reloadPosts() }
+                            } else if (updated.status == "ERROR") {
+                                isError = true
+                                statusMsg = updated.message.ifBlank { s.homeCmsTranslationErrorPrefix }
+                            }
+                            translationJob = updated
+                        } else {
+                            translationJob = updated
+                        }
+                    }
             }
-            translationJob = updated
+        )
+        onDispose {
+            runCatching { es.close() }
         }
     }
 
@@ -1273,6 +1282,21 @@ private fun MediaLibraryModal(
             }
         }
     }
+}
+
+private fun openTranslationEventSource(
+    postId: Long,
+    onEvent: (String) -> Unit
+): dynamic {
+    val url = "/api/posts?action=translation_stream&id=$postId"
+    val es = js("new EventSource(url)")
+    es.addEventListener("translation") { ev: dynamic ->
+        val data = ev.data as? String
+        if (!data.isNullOrBlank()) {
+            onEvent(data)
+        }
+    }
+    return es
 }
 
 private fun buildMediaHtml(asset: MediaAsset): String {

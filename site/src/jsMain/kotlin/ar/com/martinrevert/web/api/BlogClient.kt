@@ -85,7 +85,11 @@ object BlogClient {
         val res = window.fetch("/api/posts?action=translation_status&id=$postId").await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
-        return json.decodeFromString(text)
+        return decodeTranslationStatus(text)
+    }
+
+    fun decodeTranslationStatus(rawJson: String): BlogTranslationJobStatus {
+        return json.decodeFromString(rawJson)
     }
 
     suspend fun deletePost(id: Long): Boolean {
