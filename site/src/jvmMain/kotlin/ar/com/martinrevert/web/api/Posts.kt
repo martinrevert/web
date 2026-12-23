@@ -50,7 +50,7 @@ internal object BlogTranslationManager {
         return current.copy(elapsedSeconds = elapsed)
     }
 
-    fun start(postId: Long, req: BlogPostRequest, existingCount: Int) {
+    fun start(postId: Long, req: BlogPostRequest, existingCount: Int, forceSync: Boolean = false) {
         val startedMs = System.currentTimeMillis()
         startTimes[postId] = startedMs
         jobs[postId] = BlogTranslationJobStatus(
@@ -104,7 +104,7 @@ internal object BlogTranslationManager {
             }
         }
 
-        if (runAsync) {
+        if (runAsync && !forceSync) {
             executor.submit(task)
         } else {
             task.run()
@@ -224,7 +224,7 @@ suspend fun posts(ctx: ApiContext) {
                         published = existing.published
                     )
                     val isSync = ctx.req.params["sync"] == "true" || !BlogTranslationManager.runAsync
-                    BlogTranslationManager.start(existing.id, req, existing.translatedLangs.size)
+                    BlogTranslationManager.start(existing.id, req, existing.translatedLangs.size, forceSync = isSync)
                     val refreshed = BlogDatabase.getById(existing.id)!!
                     ctx.res.headers["X-Translation-Status"] = if (isSync) {
                         if (BlogTranslationManager.getStatus(existing.id).status == "DONE") "translated" else "error"
@@ -250,9 +250,10 @@ suspend fun posts(ctx: ApiContext) {
                 val shouldTranslate = ctx.req.params["translate"] != "false"
                 val req = rawReq.copy(contentHtml = HtmlSanitizer.sanitize(rawReq.contentHtml))
                 val created = BlogDatabase.createPost(req)
+                val isSync = ctx.req.params["sync"] == "true" || !BlogTranslationManager.runAsync
                 val translationStatus = if (shouldTranslate) {
-                    BlogTranslationManager.start(created.id, req, existingCount = 0)
-                    if (!BlogTranslationManager.runAsync) {
+                    BlogTranslationManager.start(created.id, req, existingCount = 0, forceSync = isSync)
+                    if (isSync) {
                         if (BlogTranslationManager.getStatus(created.id).status == "DONE") "translated" else "skipped"
                     } else {
                         "queued"
@@ -288,12 +289,13 @@ suspend fun posts(ctx: ApiContext) {
                     ctx.res.status = 404
                     ctx.res.body = bodyOf(json.encodeToString(ApiResponse(false, "Post not found")), "application/json")
                 } else {
+                    val isSync = ctx.req.params["sync"] == "true" || !BlogTranslationManager.runAsync
                     val translationStatus = when {
                         !shouldTranslate -> "skipped"
                         existing.translatedLangs.isNotEmpty() && !PostTranslator.hasTranslatableTextChanged(existing, req) -> "unchanged"
                         else -> {
-                            BlogTranslationManager.start(id, req, existing.translatedLangs.size)
-                            if (!BlogTranslationManager.runAsync) {
+                            BlogTranslationManager.start(id, req, existing.translatedLangs.size, forceSync = isSync)
+                            if (isSync) {
                                 if (BlogTranslationManager.getStatus(id).status == "DONE") "translated" else "skipped"
                             } else {
                                 "queued"

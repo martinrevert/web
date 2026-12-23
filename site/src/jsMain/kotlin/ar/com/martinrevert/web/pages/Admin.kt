@@ -17,6 +17,7 @@ import com.varabyte.kobweb.core.Page
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.InputType
 import org.jetbrains.compose.web.attributes.accept
@@ -226,34 +227,14 @@ fun AdminPage() {
         onDispose { window.removeEventListener("beforeunload", handler) }
     }
 
-    DisposableEffect(translationJob?.postId, translationJob?.status) {
-        val job = translationJob
-        if (job == null || job.status != "RUNNING" || job.postId <= 0) {
-            return@DisposableEffect onDispose {}
-        }
-        val es = openTranslationEventSource(
-            postId = job.postId,
-            onEvent = { jsonPayload ->
-                runCatching { BlogClient.decodeTranslationStatus(jsonPayload) }
-                    .onSuccess { updated ->
-                        if (updated.status != "RUNNING") {
-                            if (updated.status == "DONE") {
-                                isError = false
-                                statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedCount}/8 · ${updated.elapsedSeconds}s)"
-                                scope.launch { reloadPosts() }
-                            } else if (updated.status == "ERROR") {
-                                isError = true
-                                statusMsg = updated.message.ifBlank { s.homeCmsTranslationErrorPrefix }
-                            }
-                            translationJob = updated
-                        } else {
-                            translationJob = updated
-                        }
-                    }
-            }
-        )
-        onDispose {
-            runCatching { es.close() }
+    LaunchedEffect(translationJob?.status) {
+        val job = translationJob ?: return@LaunchedEffect
+        if (job.status != "RUNNING") return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            val current = translationJob ?: break
+            if (current.status != "RUNNING") break
+            translationJob = current.copy(elapsedSeconds = current.elapsedSeconds + 1)
         }
     }
 
@@ -746,27 +727,31 @@ fun AdminPage() {
                                             if (saving) return@onClick
                                             saving = true
                                             busyPostAction = "retranslate"
+                                            translationJob = BlogTranslationJobStatus(
+                                                postId = targetId,
+                                                status = "RUNNING",
+                                                message = s.homeCmsTranslatingBg,
+                                                translatedCount = 0,
+                                                totalCount = 8,
+                                                elapsedSeconds = 0
+                                            )
                                             scope.launch {
                                                 runCatching { BlogClient.retranslatePost(targetId) }
                                                     .onSuccess { res ->
                                                         val updated = res.post
-                                                        isError = false
-                                                        if (res.translationStatus == "queued") {
-                                                            translationJob = BlogTranslationJobStatus(
-                                                                postId = updated.id,
-                                                                status = "RUNNING",
-                                                                message = s.homeCmsTranslatingBg,
-                                                                translatedCount = updated.translatedLangs.size,
-                                                                totalCount = 8,
-                                                                elapsedSeconds = 0
-                                                            )
-                                                            statusMsg = s.homeCmsTranslatingBg
+                                                        val took = translationJob?.elapsedSeconds ?: 0L
+                                                        translationJob = null
+                                                        if (res.translationStatus == "error") {
+                                                            isError = true
+                                                            statusMsg = s.homeCmsTranslationErrorPrefix
                                                         } else {
-                                                            statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedLangs.size}/8)"
-                                                            reloadPosts()
+                                                            isError = false
+                                                            statusMsg = "${s.adminRetranslatedMsg} (${updated.translatedLangs.size}/8 · ${took}s)"
                                                         }
+                                                        reloadPosts()
                                                     }
                                                     .onFailure {
+                                                        translationJob = null
                                                         isError = true
                                                         statusMsg = "Error: ${it.message}"
                                                     }
@@ -822,6 +807,16 @@ fun AdminPage() {
                                             saving = true
                                             busyPostAction = if (shouldTranslate) "save_translate" else "save_only"
                                             statusMsg = null
+                                            if (shouldTranslate) {
+                                                translationJob = BlogTranslationJobStatus(
+                                                    postId = editingId ?: 0L,
+                                                    status = "RUNNING",
+                                                    message = s.homeCmsTranslatingBg,
+                                                    translatedCount = 0,
+                                                    totalCount = 8,
+                                                    elapsedSeconds = 0
+                                                )
+                                            }
                                             scope.launch {
                                                 val req = BlogPostRequest(
                                                     title = title,
@@ -841,27 +836,19 @@ fun AdminPage() {
                                                 }
                                                 result.onSuccess { res ->
                                                     val saved = res.post
+                                                    val took = translationJob?.elapsedSeconds ?: 0L
+                                                    translationJob = null
                                                     isError = false
                                                     statusMsg = when {
-                                                        res.translationStatus == "queued" -> {
-                                                            translationJob = BlogTranslationJobStatus(
-                                                                postId = saved.id,
-                                                                status = "RUNNING",
-                                                                message = s.homeCmsTranslatingBg,
-                                                                translatedCount = saved.translatedLangs.size,
-                                                                totalCount = 8,
-                                                                elapsedSeconds = 0
-                                                            )
-                                                            s.homeCmsTranslatingBg
-                                                        }
                                                         res.translationStatus == "unchanged" -> s.adminSavedNoTextChangeMsg
                                                         res.translationStatus == "skipped" -> if (wasNew) "${s.adminSavedMsg}${saved.slug}" else s.adminUpdatedMsg
-                                                        wasNew -> "${s.adminSavedMsg}${saved.slug} (${saved.translatedLangs.size}/8)"
-                                                        else -> "${s.adminUpdatedMsg} (${saved.translatedLangs.size}/8)"
+                                                        wasNew -> "${s.adminSavedMsg}${saved.slug} (${saved.translatedLangs.size}/8 · ${took}s)"
+                                                        else -> "${s.adminUpdatedMsg} (${saved.translatedLangs.size}/8 · ${took}s)"
                                                     }
                                                     selectPost(saved)
                                                     reloadPosts()
                                                 }.onFailure {
+                                                    translationJob = null
                                                     isError = true
                                                     statusMsg = "Error: ${it.message}"
                                                 }
@@ -1282,21 +1269,6 @@ private fun MediaLibraryModal(
             }
         }
     }
-}
-
-private fun openTranslationEventSource(
-    postId: Long,
-    onEvent: (String) -> Unit
-): dynamic {
-    val url = "/api/posts?action=translation_stream&id=$postId"
-    val es = js("new EventSource(url)")
-    es.addEventListener("translation") { ev: dynamic ->
-        val data = ev.data as? String
-        if (!data.isNullOrBlank()) {
-            onEvent(data)
-        }
-    }
-    return es
 }
 
 private fun buildMediaHtml(asset: MediaAsset): String {

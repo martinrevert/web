@@ -53,7 +53,7 @@ object BlogClient {
     suspend fun createPost(req: BlogPostRequest, translate: Boolean = true): SavePostResult {
         val headers = Headers().apply { append("Content-Type", "application/json") }
         val init = RequestInit(method = "POST", headers = headers, body = json.encodeToString(req))
-        val query = if (translate) "" else "?translate=false"
+        val query = if (translate) "?sync=true" else "?translate=false"
         val res = window.fetch("/api/posts$query", init).await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
@@ -64,7 +64,7 @@ object BlogClient {
     suspend fun updatePost(id: Long, req: BlogPostRequest, translate: Boolean = true): SavePostResult {
         val headers = Headers().apply { append("Content-Type", "application/json") }
         val init = RequestInit(method = "PUT", headers = headers, body = json.encodeToString(req))
-        val query = if (translate) "?id=$id" else "?id=$id&translate=false"
+        val query = if (translate) "?id=$id&sync=true" else "?id=$id&translate=false"
         val res = window.fetch("/api/posts$query", init).await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
@@ -74,7 +74,7 @@ object BlogClient {
 
     suspend fun retranslatePost(id: Long): SavePostResult {
         val init = RequestInit(method = "POST")
-        val res = window.fetch("/api/posts?action=retranslate&id=$id", init).await()
+        val res = window.fetch("/api/posts?action=retranslate&id=$id&sync=true", init).await()
         val text = res.text().await()
         if (!res.ok) throw IllegalStateException(parseError(text, res.status.toInt()))
         val status = res.headers.get("X-Translation-Status") ?: ""
